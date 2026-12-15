@@ -1,0 +1,23 @@
+# MyGo build & dev cache
+/build/
+/.mygo/
+mygo_windows_*.syso
+
+# Build artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Logs & temporary files
+*.log
+*.tmp
+
+# IDE & OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

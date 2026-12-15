@@ -1,0 +1,171 @@
+<p align="center">
+  <img src="resources/icon.png" width="128" height="128" alt="Kurumi 立体 KU 图标">
+</p>
+
+<h1 align="center">Kurumi</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.1.0-24292f" alt="版本 0.1.0">
+  <a href="#快速开始"><img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="平台：Windows"></a>
+  <a href="#构建与测试"><img src="https://img.shields.io/badge/Go-1.27.3-007D9C?logo=go&amp;logoColor=white" alt="Go 1.27.3"></a>
+  <a href="#接入-ai-agent"><img src="https://img.shields.io/badge/MCP-supported-7057B8" alt="支持 MCP"></a>
+  <img src="https://img.shields.io/badge/license-MIT-238636" alt="MIT 许可证">
+</p>
+
+Kurumi 是一个 Windows 子会话管理器。你可以在独立桌面中运行游戏、脚本或桌面应用，把窗口隐藏到后台，也可以通过本地 MCP 服务让 AI Agent 接着操作已经打开的窗口。
+
+Kurumi 使用 Windows 自带的子会话和 RDP ActiveX 组件，不需要安装虚拟机。**独立桌面不是安全沙箱**：子会话中的程序仍可能访问当前用户的文件和其他系统资源。
+
+[快速开始](#快速开始) · [会话管理](#会话管理) · [输入代理](#输入代理) · [接入 AI Agent](#接入-ai-agent) · [常见问题](#常见问题) · [构建与测试](#构建与测试)
+
+## 快速开始
+
+**系统要求**：Windows 10 / 11 专业版、企业版或支持子会话的 Windows Server。家庭版不支持。首次开启系统子会话需要管理员授权。使用已编译的程序无需安装 Go；只有源码时请先看[构建与测试](#构建与测试)。
+
+1. 运行 Kurumi，在「控制台 → 运行环境」检查 Windows 版本、子会话开关、防最小化冻结和 ActiveX 组件。
+2. 如果子会话未开启，点击「一键开启子会话」并确认 UAC 提示。返回控制台，确认环境检查通过。
+3. 在「快速配置」选择分辨率和音频。首次使用可保留默认的 **1280 × 720、静音**，点击「启动子会话」。
+4. 在子会话窗口中打开应用。按 **Ctrl + Shift + H** 隐藏窗口，再按一次返回原来的桌面。
+
+只需手动使用桌面时，不必启用 MCP。需要 AI 截图、键鼠操作或窗口管理时，再配置[输入代理](#输入代理)。
+
+## 会话管理
+
+### 隐藏、断开还是注销？
+
+| 目的 | 操作 | 结果 |
+| --- | --- | --- |
+| 暂时收起桌面 | 隐藏窗口，或点击运行中子会话窗口的 × | 保持连接，应用继续运行，之后可直接显示 |
+| 收起控制台 | 点击控制台的 × | 默认最小化到系统托盘；可在「快捷键与托盘」中调整 |
+| 结束当前连接，保留工作 | 点击「断开连接」 | 默认不注销。若启用了「断开时注销子会话」，则会同时注销 |
+| 结束整个子会话 | 保存工作后点击「注销子会话」 | Windows 将结束该会话内的进程，未保存的内容可能丢失 |
+
+看到「检测到残留会话」时，表示 Kurumi 没有运行中的桌面连接，但 Windows 仍报告存在子会话。若要继续之前的工作，先尝试「启动子会话」，不要先注销。
+
+**注销期间**，控制台显示进度动画和已耗时间，暂时禁止重新启动或重复注销。超过 15 秒后，Kurumi 会改为每 2 秒检查一次。只有确认原会话已释放后，才会提示注销成功并恢复启动入口。
+
+### 后台运行与进程管理
+
+- **后台保活**：默认使用离屏保活，将窗口移出可见区域而不最小化。也可以改用标准隐藏，或按需开启防休眠。不同应用对后台渲染的支持不同。
+- **进程**：查看会话 ID、PID、内存、线程数和运行时间，支持搜索、排序、刷新及结束进程树。结束进程前请核对会话 ID，尤其是在查看主会话时。
+- **日志**：连接失败、代理离线或 MCP 服务无法启动时，先查看控制台的「日志」页。
+
+### 默认快捷键
+
+| Windows 快捷键 | 操作 |
+| --- | --- |
+| Ctrl + Shift + H | 显示或隐藏子会话窗口 |
+| Ctrl + Shift + S | 显示或隐藏控制台 |
+| Alt + G | 锁定或释放 3D 相对视角 |
+
+## 输入代理
+
+同一个输入代理进程提供 3D 鼠标输入和 AI 桌面控制两项能力。**代理应运行在子会话中，Kurumi 控制台则运行在主桌面。**
+
+- **当前子会话已打开**：在「设置 → 游戏鼠标」点击「复制启动命令」，切换到子会话，按 Win + R，粘贴并运行。命令使用当前程序的完整路径和 `--input-agent` 参数。
+- **以后自动启动**：打开「随子会话自动启动输入代理」。它会注册当前用户的登录启动项，并通过 `--only-child-session` 让代理在主桌面登录时自动退出。对于已经登录的子会话，仍可先手动启动。
+
+使用 AI 控制前，在「设置 → AI MCP」确认「子会话控制代理」在线。若只需要调整游戏视角，可在「游戏鼠标」中设置 RDP 原生相对鼠标和灵敏度。
+
+## 接入 AI Agent
+
+### 1. 启用本地服务
+
+在「设置 → AI MCP」中生成访问令牌，然后开启「启用本地 AI MCP 服务」。服务默认关闭，仅监听本机回环地址，默认端口为 `18960`。
+
+> **安全提示**：令牌留空时，本机客户端无需认证即可调用服务。建议设置令牌，只连接可信客户端，不要公开配置文件。启动应用、结束进程两项专用工具的授权默认关闭；这并不阻止客户端通过键鼠操作桌面。
+
+### 2. 选择一种连接方式
+
+**Streamable HTTP**：点击「复制 HTTP 地址」，填入客户端。默认地址为 `http://127.0.0.1:18960/mcp`。设置令牌后，客户端需发送 `Authorization: Bearer <令牌>` 请求头。
+
+**stdio**：点击「复制 stdio 配置」获取带实际程序路径的配置。以下是使用 `mcpServers` 格式的示例，请替换为本机路径：
+
+```json
+{
+  "mcpServers": {
+    "kurumi": {
+      "command": "C:\\Apps\\Kurumi\\Kurumi.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+`--mcp` 只负责将标准输入输出转发到本地 HTTP 服务，**不会启动控制台或子会话**。请保持 Kurumi 和本地服务运行。桥接进程默认从当前用户配置读取端口和令牌，也可用 `--mcp-url` 和 `--mcp-token` 覆盖。避免把令牌明文写入共享命令或配置示例。
+
+### 3. 验证连接并复用桌面
+
+可以先给 Agent 发送一条只读任务：
+
+> 检查 Kurumi 子会话状态。如果桌面正在运行且控制代理在线，列出当前窗口；否则只报告状态。不要启动应用、断开或注销会话。
+
+正常操作时，先调用 `session_status`。若 `running=true`，直接复用当前连接；否则按需调用 `session_start`。启动请求成功不代表桌面已就绪，等 `control_agent_online=true` 后再操作。先用 `window_list` 查找现有窗口，避免重复启动应用。任务结束后默认保留会话。
+
+| 能力 | MCP 工具 |
+| --- | --- |
+| 会话 | `session_status`、`session_start`、`session_stop`、`session_set_visibility` |
+| 桌面与窗口 | `screen_capture`、`window_list`、`window_focus` |
+| 鼠标 | `mouse_move`、`mouse_click`、`mouse_drag`、`mouse_scroll` |
+| 键盘与剪贴板 | `keyboard_type`、`keyboard_hotkey`、`clipboard_get`、`clipboard_set` |
+| 应用与进程 | `app_launch`、`process_list`、`process_kill` |
+
+- 鼠标坐标以原始屏幕尺寸 `screen_width × screen_height` 为准，不是缩放后截图的尺寸。
+- 「暂停 AI」会阻止操作类工具，但仍允许查询状态、列出进程和窗口、截图及读取剪贴板。需要停止所有访问时，请关闭 MCP 服务。
+- `session_stop` 默认请求断开；若启用了「断开时注销子会话」，即使未传 `logoff=true` 也会注销。需要保留工作时，不要把它作为任务结束的清理步骤。
+
+## 常见问题
+
+| 现象 | 排查方式 |
+| --- | --- |
+| 环境检查未通过 | 检查 Windows 版本、子会话开关以及 `mstscax.dll` 和 `atl.dll` 组件。完成系统设置后刷新「运行环境」 |
+| 隐藏后画面停止更新 | 优先选择离屏保活，检查「防最小化冻结」是否生效，并确认应用自身没有在失去焦点时暂停 |
+| MCP 可以查状态，但无法截图或控制 | 确认控制代理已在目标子会话内启动；若只能读取不能操作，检查「暂停 AI」和工具授权 |
+| 客户端无法连接或返回 401 | 确认本地服务正在运行，核对端口和令牌。修改配置后重新连接客户端；stdio 模式下重启桥接进程 |
+| 长时间显示「注销中」 | Windows 仍在清理，或 Kurumi 暂时无法确认释放。检查系统会话状态，不要重复启动或注销 |
+
+配置保存在 `%APPDATA%\Kurumi\config.json`，文件不存在时使用默认值。程序发生未处理的异常时，可检查 `%APPDATA%\Kurumi\crash.log`。反馈问题前请移除令牌和个人路径等敏感信息。
+
+## 构建与测试
+
+在 Windows 上使用 PowerShell，从仓库根目录运行。项目使用 Go 模块 `kurumi` 和 MyGo Native UI，Go 版本要求见 [go.mod](go.mod)（当前为 1.27.3），打包元数据见 [mygo.json](mygo.json)。
+
+```powershell
+# 检查工具链；开发模式与正式构建任选其一
+go tool mygo doctor
+go tool mygo dev
+```
+
+```powershell
+# 在当前 PowerShell 会话中使用原生 UI 构建
+$env:GOFLAGS = "-tags=mygo_nowebview"
+
+# 仅生成 Windows x64 可执行文件
+go tool mygo build -platform windows/amd64 -skip-installer
+
+# 或生成带安装程序的版本
+go tool mygo build -platform windows/amd64
+```
+
+```powershell
+# 直接编译，不经过 MyGo 打包流程
+go build -tags=mygo_nowebview -o Kurumi.exe .
+
+# 常规测试，包括无头 UI 测试
+go test ./... -count=1
+```
+
+真实子会话连接测试默认跳过。仅在允许创建实际连接的 Windows 测试环境中设置 `KURUMI_LIVE_RDP_TEST=1`，再运行 `go test ./internal/rdphost -run TestLiveChildSessionHost -count=1 -v`。
+
+### 源码导航
+
+| 位置 | 职责 |
+| --- | --- |
+| [main.go](main.go) | 控制台、系统授权辅助、输入代理及 stdio 桥接入口 |
+| [internal/app](internal/app) | 控制台、子会话窗口、托盘、快捷键与会话生命周期 |
+| [internal/childsession](internal/childsession) | Windows WTS 接口、环境检测、会话与进程管理 |
+| [internal/rdphost](internal/rdphost) | RDP ActiveX 宿主、窗口布局和鼠标处理 |
+| [internal/inputbridge](internal/inputbridge) | 3D 相对鼠标输入与代理自启动 |
+| [internal/agentctrl](internal/agentctrl) | 子会话内的截图、键鼠、窗口及剪贴板操作 |
+| [internal/mcpserver](internal/mcpserver) | MCP 服务、工具定义、访问控制及 stdio 桥接 |
+| [internal/config](internal/config) | 配置默认值、校验、加载与保存 |

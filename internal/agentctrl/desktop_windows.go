@@ -1,0 +1,200 @@
+//go:build windows
+
+package agentctrl
+
+import (
+	"fmt"
+	"os/exec"
+	"strings"
+	"syscall"
+	"unicode/utf16"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+)
+
+const (
+	cfUnicodeText = 13
+	gmemMoveable  = 0x0002
+	swRestore     = 9
+)
+
+var (
+	modUser32Desk             = windows.NewLazySystemDLL("user32.dll")
+	procEnumWindows           = modUser32Desk.NewProc("EnumWindows")
+	procIsWindow              = modUser32Desk.NewProc("IsWindow")
+	procIsWindowVisible       = modUser32Desk.NewProc("IsWindowVisible")
+	procIsIconic              = modUser32Desk.NewProc("IsIconic")
+	procGetWindowTextLengthW  = modUser32Desk.NewProc("GetWindowTextLengthW")
+	procGetWindowTextW        = modUser32Desk.NewProc("GetWindowTextW")
+	procGetClassNameW         = modUser32Desk.NewProc("GetClassNameW")
+	procGetWindowRect         = modUser32Desk.NewProc("GetWindowRect")
+	procGetWindowThreadProcID = modUser32Desk.NewProc("GetWindowThreadProcessId")
+	procGetForegroundWindow   = modUser32Desk.NewProc("GetForegroundWindow")
+	procShowWindow            = modUser32Desk.NewProc("ShowWindow")
+	procSetForegroundWindow   = modUser32Desk.NewProc("SetForegroundWindow")
+	procOpenClipboard         = modUser32Desk.NewProc("OpenClipboard")
+	procCloseClipboard        = modUser32Desk.NewProc("CloseClipboard")
+	procEmptyClipboard        = modUser32Desk.NewProc("EmptyClipboard")
+	procGetClipboardData      = modUser32Desk.NewProc("GetClipboardData")
+	procSetClipboardData      = modUser32Desk.NewProc("SetClipboardData")
+
+	modKernel32Desk  = windows.NewLazySystemDLL("kernel32.dll")
+	procGlobalAlloc  = modKernel32Desk.NewProc("GlobalAlloc")
+	procGlobalFree   = modKernel32Desk.NewProc("GlobalFree")
+	procGlobalLock   = modKernel32Desk.NewProc("GlobalLock")
+	procGlobalUnlock = modKernel32Desk.NewProc("GlobalUnlock")
+)
+
+type winRect struct {
+	Left, Top, Right, Bottom int32
+}
+
+func handleWindowList() (*WindowListResult, error) {
+	fg, _, _ := procGetForegroundWindow.Call()
+	var list []WindowInfo
+
+	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+		vis, _, _ := procIsWindowVisible.Call(hwnd)
+		if vis == 0 {
+			return 1
+		}
+		titleLen, _, _ := procGetWindowTextLengthW.Call(hwnd)
+		if titleLen == 0 {
+			return 1
+		}
+		titleBuf := make([]uint16, titleLen+1)
+		procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&titleBuf[0])), uintptr(len(titleBuf)))
+		title := strings.TrimSpace(windows.UTF16ToString(titleBuf))
+		if title == "" {
+			return 1
+		}
+
+		classBuf := make([]uint16, 256)
+		procGetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&classBuf[0])), uintptr(len(classBuf)))
+		className := windows.UTF16ToString(classBuf)
+
+		var r winRect
+		procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+		w := int(r.Right - r.Left)
+		h := int(r.Bottom - r.Top)
+		if w <= 0 && h <= 0 {
+			return 1
+		}
+
+		var pid uint32
+		procGetWindowThreadProcID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+		iconic, _, _ := procIsIconic.Call(hwnd)
+
+		list = append(list, WindowInfo{
+			HWND:      uint64(hwnd),
+			Title:     title,
+			ClassName: className,
+			PID:       pid,
+			X:         int(r.Left),
+			Y:         int(r.Top),
+			Width:     w,
+			Height:    h,
+			Minimized: iconic != 0,
+			Focused:   hwnd == fg,
+		})
+		return 1
+	})
+
+	procEnumWindows.Call(cb, 0)
+	return &WindowListResult{Windows: list}, nil
+}
+
+func handleWindowFocus(p WindowFocusParams) error {
+	if p.HWND == 0 {
+		return fmt.Errorf("hwnd 无效")
+	}
+	hwnd := uintptr(p.HWND)
+	ok, _, _ := procIsWindow.Call(hwnd)
+	if ok == 0 {
+		return fmt.Errorf("窗口句柄 0x%X 不存在或已关闭", p.HWND)
+	}
+	if iconic, _, _ := procIsIconic.Call(hwnd); iconic != 0 {
+		procShowWindow.Call(hwnd, swRestore)
+	}
+	procSetForegroundWindow.Call(hwnd)
+	return nil
+}
+
+func handleClipboardGet() (*ClipboardResult, error) {
+	ok, _, err := procOpenClipboard.Call(0)
+	if ok == 0 {
+		return nil, fmt.Errorf("OpenClipboard 失败: %w", err)
+	}
+	defer procCloseClipboard.Call()
+
+	hMem, _, _ := procGetClipboardData.Call(cfUnicodeText)
+	if hMem == 0 {
+		return &ClipboardResult{Text: ""}, nil
+	}
+	ptr, _, _ := procGlobalLock.Call(hMem)
+	if ptr == 0 {
+		return &ClipboardResult{Text: ""}, nil
+	}
+	defer procGlobalUnlock.Call(hMem)
+
+	text := windows.UTF16PtrToString((*uint16)(unsafe.Pointer(ptr)))
+	return &ClipboardResult{Text: text}, nil
+}
+
+func handleClipboardSet(p ClipboardSetParams) error {
+	ok, _, err := procOpenClipboard.Call(0)
+	if ok == 0 {
+		return fmt.Errorf("OpenClipboard 失败: %w", err)
+	}
+	defer procCloseClipboard.Call()
+
+	procEmptyClipboard.Call()
+
+	u16 := utf16.Encode([]rune(p.Text))
+	u16 = append(u16, 0)
+	byteLen := uintptr(len(u16) * 2)
+
+	hMem, _, allocErr := procGlobalAlloc.Call(gmemMoveable, byteLen)
+	if hMem == 0 {
+		return fmt.Errorf("GlobalAlloc 失败: %w", allocErr)
+	}
+
+	ptr, _, lockErr := procGlobalLock.Call(hMem)
+	if ptr == 0 {
+		procGlobalFree.Call(hMem)
+		return fmt.Errorf("GlobalLock 失败: %w", lockErr)
+	}
+	dst := unsafe.Slice((*uint16)(unsafe.Pointer(ptr)), len(u16))
+	copy(dst, u16)
+	procGlobalUnlock.Call(hMem)
+
+	r, _, setErr := procSetClipboardData.Call(cfUnicodeText, hMem)
+	if r == 0 {
+		procGlobalFree.Call(hMem)
+		return fmt.Errorf("SetClipboardData 失败: %w", setErr)
+	}
+	return nil
+}
+
+func handleAppLaunch(p AppLaunchParams) (*AppLaunchResult, error) {
+	path := strings.TrimSpace(p.Path)
+	if path == "" {
+		return nil, fmt.Errorf("path 不能为空")
+	}
+	cmd := exec.Command(path, p.Args...)
+	if dir := strings.TrimSpace(p.WorkDir); dir != "" {
+		cmd.Dir = dir
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("启动应用失败: %w", err)
+	}
+	pid := 0
+	if cmd.Process != nil {
+		pid = cmd.Process.Pid
+		go func() {
+			_ = cmd.Wait()
+		}()
+	}
+	return &AppLaunchResult{PID: pid}, nil
+}
