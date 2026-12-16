@@ -218,7 +218,7 @@ func TestSettingsSubWindowAllTabs(t *testing.T) {
 	if err := tt.Click("关于"); err != nil {
 		t.Fatalf("click about tab failed: %v", err)
 	}
-	if a.settingsTab != settingsTabAbout || !tt.HasText("v"+appVersion()) || !tt.HasText(appCopyright) {
+	if a.settingsTab != settingsTabAbout || !tt.HasText("v"+appVersion()) || !tt.HasText(appCopyright) || !tt.HasText(appRepoURL) {
 		t.Fatalf("about tab did not render expected project/version info; texts=%v", tt.Texts())
 	}
 
@@ -242,4 +242,23 @@ func TestStageEmbeddedWindowTitleBar(t *testing.T) {
 	tt.Frame()
 	tt.SetSize(640, 420)
 	tt.Frame()
+}
+
+func TestIgnoreMainCaptionClickAfterSettingsClose(t *testing.T) {
+	a := newMockApp()
+	now := time.Now()
+	if a.ignoreMainCaptionClick(now) {
+		t.Fatal("should not ignore caption click before settings was closed")
+	}
+
+	a.settingsClosedAt = now
+	if !a.ignoreMainCaptionClick(now) {
+		t.Fatal("should ignore caption click immediately after settings close")
+	}
+	if !a.ignoreMainCaptionClick(now.Add(settingsCloseCaptionGuard - time.Millisecond)) {
+		t.Fatal("should ignore caption click within guard window")
+	}
+	if a.ignoreMainCaptionClick(now.Add(settingsCloseCaptionGuard)) {
+		t.Fatal("should allow caption click once guard window expires")
+	}
 }

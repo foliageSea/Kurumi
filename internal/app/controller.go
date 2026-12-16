@@ -41,11 +41,13 @@ const (
 
 	appLicense   = "MIT"
 	appCopyright = "© 2026 Kurumi"
+	appRepoURL   = "https://github.com/foliageSea/Kurumi"
 
-	mainWindowWidth      = 900
-	mainWindowHeight     = 610
-	settingsWindowWidth  = 640
-	settingsWindowHeight = 520
+	mainWindowWidth           = 900
+	mainWindowHeight          = 610
+	settingsWindowWidth       = 640
+	settingsWindowHeight      = 520
+	settingsCloseCaptionGuard = 250 * time.Millisecond
 )
 
 // defaultAppVersion matches mygo.json and can also be overridden at build time via -ldflags.
@@ -73,10 +75,11 @@ type pendingToast struct {
 // App owns all UI state and coordinates the Windows child session, RDP host, tray, and hotkeys.
 // All fields read/written by view() are mutated on the MyGo main thread.
 type App struct {
-	win          *mygo.Window
-	settingsWin  *mygo.Window
-	stageWin     *mygo.Window
-	stageClosing bool
+	win              *mygo.Window
+	settingsWin      *mygo.Window
+	settingsClosedAt time.Time
+	stageWin         *mygo.Window
+	stageClosing     bool
 	tray         *mygo.Tray
 	host        *rdphost.Host
 	inputBridge *inputbridge.Server
@@ -452,10 +455,31 @@ func (a *App) openSettings(tab string) {
 		sw.Unmaximize()
 	}
 	sw.SetSize(settingsWindowWidth, settingsWindowHeight)
+	sw.OnClose(func(*mygo.CloseEvent) {
+		a.settingsClosedAt = time.Now()
+		// Hand activation back to the main window while this non-modal owned
+		// window still owns the foreground, otherwise Windows may activate
+		// another app's window underneath during DestroyWindow.
+		if !a.quitting.Load() && a.win != nil && a.win.IsVisible() && !a.win.IsMinimized() {
+			a.win.Focus()
+		}
+	})
 	sw.OnClosed(func() {
-		a.settingsWin = nil
+		if a.settingsWin == sw {
+			a.settingsWin = nil
+		}
+		a.settingsClosedAt = time.Now()
+		a.invalidate()
 	})
 	a.settingsWin = sw
+}
+
+func (a *App) ignoreMainCaptionClick(now time.Time) bool {
+	if a.settingsClosedAt.IsZero() {
+		return false
+	}
+	d := now.Sub(a.settingsClosedAt)
+	return d >= 0 && d < settingsCloseCaptionGuard
 }
 
 func (a *App) closeSettings() {

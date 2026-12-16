@@ -608,6 +608,7 @@ func (a *App) viewSettingsAbout(c *ui.Context, t *ui.Theme, p palette) {
 		a.aboutInfoRow(c, t, "版本", "v"+ver)
 		a.aboutInfoRow(c, t, "协议", appLicense+" License")
 		a.aboutInfoRow(c, t, "版权", appCopyright)
+		a.aboutLinkRow(c, t, "仓库", appRepoURL, appRepoURL)
 	})
 }
 
@@ -616,6 +617,14 @@ func (a *App) aboutInfoRow(c *ui.Context, t *ui.Theme, label, value string) {
 		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		ui.Spacer(c)
 		ui.Text(c, value).FontSize(12).SingleLine()
+	})
+}
+
+func (a *App) aboutLinkRow(c *ui.Context, t *ui.Theme, label, text, url string) {
+	ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).SingleLine()
+		ui.Spacer(c)
+		ui.Link(c, text, url).FontSize(12).SingleLine()
 	})
 }
 

@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -162,12 +163,18 @@ func (a *App) viewMainTitleBar(c *ui.Context, t *ui.Theme, p palette) {
 
 			// Native-feel Windows caption buttons.
 			a.viewCaptionButton(c, "tb-min", "最小化", iconWinMin, false, false, p, func() {
+				if a.ignoreMainCaptionClick(time.Now()) {
+					return
+				}
 				if a.win != nil {
 					a.win.Minimize()
 				}
 			})
 
 			a.viewCaptionButton(c, "tb-close", "关闭", iconWinClose, false, true, p, func() {
+				if a.ignoreMainCaptionClick(time.Now()) {
+					return
+				}
 				if a.win != nil {
 					a.win.Close()
 				}
