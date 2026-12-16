@@ -112,14 +112,48 @@ type ScreenCaptureParams struct {
 	Region   *CaptureRegion `json:"region,omitempty"`
 }
 
+func (p *ScreenCaptureParams) UnmarshalJSON(data []byte) error {
+	type plain ScreenCaptureParams
+	var v plain
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if fields["quality"] != nil && (v.Quality < 1 || v.Quality > 100) {
+		return fmt.Errorf("quality 必须在 1-100 之间")
+	}
+	if fields["max_width"] != nil && v.MaxWidth < 1 {
+		return fmt.Errorf("max_width 必须为正整数")
+	}
+	if fields["format"] != nil && v.Format != "jpeg" && v.Format != "png" {
+		return fmt.Errorf("format 仅支持 jpeg 或 png")
+	}
+	if raw := fields["region"]; raw != nil {
+		var r struct{ X, Y *int }
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return err
+		}
+		if v.Region == nil || r.X == nil || r.Y == nil || v.Region.Width <= 0 || v.Region.Height <= 0 {
+			return fmt.Errorf("region 必须包含 x、y 和正整数 width、height")
+		}
+	}
+	*p = ScreenCaptureParams(v)
+	return nil
+}
+
 type ScreenCaptureResult struct {
-	Width        int    `json:"width"`
-	Height       int    `json:"height"`
-	ScreenWidth  int    `json:"screen_width"`
-	ScreenHeight int    `json:"screen_height"`
-	Format       string `json:"format"`
-	MimeType     string `json:"mime_type"`
-	DataBase64   string `json:"data_base64"`
+	Requested    *CaptureRegion `json:"requested_region,omitempty"`
+	Actual       *CaptureRegion `json:"actual_region,omitempty"`
+	Width        int            `json:"width"`
+	Height       int            `json:"height"`
+	ScreenWidth  int            `json:"screen_width"`
+	ScreenHeight int            `json:"screen_height"`
+	Format       string         `json:"format"`
+	MimeType     string         `json:"mime_type"`
+	DataBase64   string         `json:"data_base64"`
 }
 
 type MouseMoveParams struct {

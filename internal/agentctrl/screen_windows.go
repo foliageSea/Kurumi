@@ -24,10 +24,10 @@ const (
 	smCXScreen        = 0
 	smCYScreen        = 1
 
-	biRGB         = 0
-	dibRGBColors  = 0
-	srcCopy       = 0x00CC0020
-	captureBlt    = 0x40000000
+	biRGB        = 0
+	dibRGBColors = 0
+	srcCopy      = 0x00CC0020
+	captureBlt   = 0x40000000
 )
 
 var (
@@ -77,35 +77,29 @@ func virtualScreenBounds() (x, y, w, h int) {
 	return x, y, w, h
 }
 
+func clipRegion(r *CaptureRegion, b CaptureRegion) (CaptureRegion, error) {
+	if r == nil {
+		return b, nil
+	}
+	if r.Width <= 0 || r.Height <= 0 || r.X > math.MaxInt-r.Width || r.Y > math.MaxInt-r.Height {
+		return CaptureRegion{}, fmt.Errorf("参数错误: region 尺寸或坐标无效")
+	}
+	x, y := max(b.X, r.X), max(b.Y, r.Y)
+	right, bottom := min(b.X+b.Width, r.X+r.Width), min(b.Y+b.Height, r.Y+r.Height)
+	if right <= x || bottom <= y {
+		return CaptureRegion{}, fmt.Errorf("OUT_OF_BOUNDS: 截屏区域超出屏幕范围")
+	}
+	return CaptureRegion{x, y, right - x, bottom - y}, nil
+}
+
 func captureScreen(p ScreenCaptureParams) (*ScreenCaptureResult, error) {
 	vx, vy, vw, vh := virtualScreenBounds()
 
-	capX, capY, capW, capH := vx, vy, vw, vh
-	if p.Region != nil && p.Region.Width > 0 && p.Region.Height > 0 {
-		rx := p.Region.X
-		ry := p.Region.Y
-		rw := p.Region.Width
-		rh := p.Region.Height
-		if rx < vx {
-			rw -= vx - rx
-			rx = vx
-		}
-		if ry < vy {
-			rh -= vy - ry
-			ry = vy
-		}
-		if rx+rw > vx+vw {
-			rw = vx + vw - rx
-		}
-		if ry+rh > vy+vh {
-			rh = vy + vh - ry
-		}
-		if rw <= 0 || rh <= 0 {
-			return nil, fmt.Errorf("截屏区域超出屏幕范围")
-		}
-		capX, capY, capW, capH = rx, ry, rw, rh
+	actual, err := clipRegion(p.Region, CaptureRegion{vx, vy, vw, vh})
+	if err != nil {
+		return nil, err
 	}
-
+	capX, capY, capW, capH := actual.X, actual.Y, actual.Width, actual.Height
 	screenDC, _, _ := procGetDC.Call(0)
 	if screenDC == 0 {
 		return nil, fmt.Errorf("GetDC(0) 失败")
@@ -200,6 +194,7 @@ func captureScreen(p ScreenCaptureParams) (*ScreenCaptureResult, error) {
 
 	b := img.Bounds()
 	return &ScreenCaptureResult{
+		Requested: p.Region, Actual: &actual,
 		Width:        b.Dx(),
 		Height:       b.Dy(),
 		ScreenWidth:  vw,

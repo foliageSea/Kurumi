@@ -9,6 +9,25 @@ import (
 	"kurumi/internal/agentctrl"
 )
 
+func captureSchema() map[string]any {
+	return objSchema(map[string]any{
+		"format":    map[string]any{"type": "string", "enum": []string{"jpeg", "png"}, "description": "图片格式，默认 jpeg"},
+		"quality":   map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "JPEG 质量 1-100，默认 80"},
+		"max_width": map[string]any{"type": "integer", "minimum": 1, "description": "可选最大输出宽度（等比缩放以节省视觉 Token）"},
+		"region": map[string]any{
+			"type":        "object",
+			"description": "可选裁剪区域（子会话屏幕像素坐标）",
+			"properties": map[string]any{
+				"x":      map[string]any{"type": "integer"},
+				"y":      map[string]any{"type": "integer"},
+				"width":  map[string]any{"type": "integer", "minimum": 1},
+				"height": map[string]any{"type": "integer", "minimum": 1},
+			},
+			"required": []string{"x", "y", "width", "height"},
+		},
+	}, nil)
+}
+
 func toolDefinitions() []toolDefinition {
 	defs := []toolDefinition{
 		{
@@ -53,22 +72,7 @@ func toolDefinitions() []toolDefinition {
 		{
 			Name:        "screen_capture",
 			Description: "截取子会话虚拟桌面画面（后台隐身保活状态下同样可用），返回图片与原始屏幕尺寸。",
-			InputSchema: objSchema(map[string]any{
-				"format":    map[string]any{"type": "string", "enum": []string{"jpeg", "png"}, "description": "图片格式，默认 jpeg"},
-				"quality":   map[string]any{"type": "integer", "description": "JPEG 质量 1-100，默认 80"},
-				"max_width": map[string]any{"type": "integer", "description": "可选最大输出宽度（等比缩放以节省视觉 Token）"},
-				"region": map[string]any{
-					"type":        "object",
-					"description": "可选裁剪区域（子会话屏幕像素坐标）",
-					"properties": map[string]any{
-						"x":      map[string]any{"type": "integer"},
-						"y":      map[string]any{"type": "integer"},
-						"width":  map[string]any{"type": "integer"},
-						"height": map[string]any{"type": "integer"},
-					},
-					"required": []string{"x", "y", "width", "height"},
-				},
-			}, nil),
+			InputSchema: captureSchema(),
 		},
 		{
 			Name:        "mouse_move",

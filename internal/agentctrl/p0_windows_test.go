@@ -35,3 +35,16 @@ func TestP0Bounds(t *testing.T) {
 		t.Fatal(x, y, err)
 	}
 }
+
+func TestP1Clip(t *testing.T) {
+	b := CaptureRegion{0, 0, 1600, 900}
+	r, err := clipRegion(&CaptureRegion{1500, 800, 500, 500}, b)
+	if err != nil || r != (CaptureRegion{1500, 800, 100, 100}) {
+		t.Fatal(r, err)
+	}
+	for _, x := range []int{1600, int(^uint(0) >> 1)} {
+		if _, err := clipRegion(&CaptureRegion{x, 0, 10, 10}, b); err == nil {
+			t.Fatal(x)
+		}
+	}
+}
