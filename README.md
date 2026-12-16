@@ -5,7 +5,7 @@
 <h1 align="center">Kurumi</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.2-D11B41" alt="版本 0.1.2">
+  <img src="https://img.shields.io/badge/version-0.1.3-D11B41" alt="版本 0.1.3">
   <a href="#快速开始"><img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="平台：Windows"></a>
   <a href="#构建与测试"><img src="https://img.shields.io/badge/Go-1.27.3-007D9C?logo=go&amp;logoColor=white" alt="Go 1.27.3"></a>
   <a href="#接入-ai-agent"><img src="https://img.shields.io/badge/MCP-supported-805719" alt="支持 MCP"></a>
@@ -172,7 +172,7 @@ go test ./... -count=1
 
 ### 发版流程
 
-本地未打包运行时的默认版本号为 `dev`；正式发布版本由 `go tool mygo build -version` 在构建阶段注入。使用 [scripts/release.ps1](scripts/release.ps1) 可自动同步 [mygo.json](mygo.json) 和 [README.md](README.md) 中的版本号、运行测试、创建 `v*` 标签并推送，随后由 [release.yml](.github/workflows/release.yml) 自动构建便携版、安装程序与 `SHA256SUMS.txt` 并发布 GitHub Release：
+本地未打包运行时的默认版本号为 `dev`；正式发布版本由 `go tool mygo build -version` 在构建阶段注入。发版前，将 Release Notes 保存到 `.github/release-notes/v<版本>.md`，并更新 [官网下载区](website/index.html#download)。使用 [scripts/release.ps1](scripts/release.ps1) 可自动同步 [mygo.json](mygo.json) 和 [README.md](README.md) 中的版本号、运行测试、创建 `v*` 标签并推送。随后 [release.yml](.github/workflows/release.yml) 构建便携版、安装程序与 `SHA256SUMS.txt`，并使用对应的 Release Notes 发布 GitHub Release（若未提供，则自动生成）：
 
 ```powershell
 # 预览发版步骤（不修改文件、不提交）

@@ -120,7 +120,8 @@ jobs:
           name: Kurumi ${{ steps.meta.outputs.tag }}
           draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
           prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
-          generate_release_notes: true
+          body_path: ${{ hashFiles(format('.github/release-notes/{0}.md', steps.meta.outputs.tag)) != '' && format('.github/release-notes/{0}.md', steps.meta.outputs.tag) || '' }}
+          generate_release_notes: ${{ hashFiles(format('.github/release-notes/{0}.md', steps.meta.outputs.tag)) == '' }}
           fail_on_unmatched_files: true
           files: |
             release/kurumi-${{ steps.meta.outputs.version }}-windows-amd64.exe

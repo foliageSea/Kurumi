@@ -111,8 +111,8 @@ try {
 
     Update-FileRegex `
         -Path $readmePath `
-        -Pattern 'https://img\.shields\.io/badge/version-[^"]+-24292f" alt="版本 [^"]+"' `
-        -Replacement "https://img.shields.io/badge/version-$badgeVersion-24292f`" alt=`"版本 $cleanVersion`"" `
+        -Pattern 'https://img\.shields\.io/badge/version-[^"]+-([0-9a-fA-F]{6})" alt="版本 [^"]+"' `
+        -Replacement "https://img.shields.io/badge/version-$badgeVersion-`$1`" alt=`"版本 $cleanVersion`"" `
         -Label 'README.md version badge'
 
     if (-not $SkipTest) {
