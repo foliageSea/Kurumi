@@ -19,3 +19,19 @@ func TestTypeBatches(t *testing.T) {
 		t.Fatal(calls, err)
 	}
 }
+
+func TestP0Bounds(t *testing.T) {
+	for _, p := range [][2]int{{-1, -1}, {1600, 0}, {0, 900}, {99999, 99999}, {int(^uint(0) >> 1), 0}} {
+		if _, _, err := mapPoint(p[0], p[1], 0, 0, 1600, 900); err == nil {
+			t.Fatal(p)
+		}
+	}
+	x, y, err := mapPoint(-1600, 0, -1600, 0, 3200, 900)
+	if err != nil || x != 0 || y != 0 {
+		t.Fatal(x, y, err)
+	}
+	x, y, err = mapPoint(1599, 899, -1600, 0, 3200, 900)
+	if err != nil || x != 65535 || y != 65535 {
+		t.Fatal(x, y, err)
+	}
+}

@@ -97,27 +97,18 @@ func sendKeybdEvents(events []winKeybdInput) error {
 	return nil
 }
 
-func absMouseCoords(x, y int) (int32, int32) {
+func absMouseCoords(x, y int) (int32, int32, error) {
 	vx, vy, vw, vh := virtualScreenBounds()
-	if vw < 2 {
-		vw = 2
+	return mapPoint(x, y, vx, vy, vw, vh)
+}
+
+func mapPoint(x, y, vx, vy, vw, vh int) (int32, int32, error) {
+	if vw <= 0 || vh <= 0 || x < vx || y < vy || x >= vx+vw || y >= vy+vh {
+		return 0, 0, fmt.Errorf("OUT_OF_BOUNDS: 坐标 (%d,%d) 超出虚拟桌面 (%d,%d) %dx%d", x, y, vx, vy, vw, vh)
 	}
-	if vh < 2 {
-		vh = 2
-	}
-	nx := int32(math.Round(float64(x-vx) * 65535.0 / float64(vw-1)))
-	ny := int32(math.Round(float64(y-vy) * 65535.0 / float64(vh-1)))
-	if nx < 0 {
-		nx = 0
-	} else if nx > 65535 {
-		nx = 65535
-	}
-	if ny < 0 {
-		ny = 0
-	} else if ny > 65535 {
-		ny = 65535
-	}
-	return nx, ny
+	nx := int32(math.Round(float64(x-vx) * 65535 / float64(max(1, vw-1))))
+	ny := int32(math.Round(float64(y-vy) * 65535 / float64(max(1, vh-1))))
+	return nx, ny, nil
 }
 
 func mouseButtonFlags(button string) (down, up uint32, err error) {
@@ -134,7 +125,10 @@ func mouseButtonFlags(button string) (down, up uint32, err error) {
 }
 
 func handleMouseMove(p MouseMoveParams) error {
-	nx, ny := absMouseCoords(p.X, p.Y)
+	nx, ny, err := absMouseCoords(p.X, p.Y)
+	if err != nil {
+		return err
+	}
 	return sendMouseEvents([]winMouseInput{{
 		Type:  inputMouse,
 		DX:    nx,
@@ -176,6 +170,10 @@ func handleMouseClick(p MouseClickParams) error {
 }
 
 func handleMouseDrag(p MouseDragParams) error {
+	// Validate the destination before moving or pressing a button.
+	if _, _, err := absMouseCoords(p.ToX, p.ToY); err != nil {
+		return err
+	}
 	down, up, err := mouseButtonFlags(p.Button)
 	if err != nil {
 		return err
@@ -211,6 +209,9 @@ func handleMouseDrag(p MouseDragParams) error {
 }
 
 func handleMouseScroll(p MouseScrollParams) error {
+	if (p.X == nil) != (p.Y == nil) {
+		return fmt.Errorf("滚动坐标 x 和 y 必须同时提供")
+	}
 	if p.X != nil && p.Y != nil {
 		if err := handleMouseMove(MouseMoveParams{X: *p.X, Y: *p.Y}); err != nil {
 			return err
