@@ -91,3 +91,21 @@ func TestP0Focus(t *testing.T) {
 		}
 	}
 }
+
+func TestP0NotepadNames(t *testing.T) {
+	b := &desktopMock{wins: []agentctrl.WindowInfo{{HWND: 42, Title: "A - Notepad", Exe: "Notepad.exe", Focused: true}}}
+	b.allowLaunch = true
+	s := New("test", b)
+	for _, name := range []string{"notepad", "NOTEPAD", "notepad.exe", "C:/Windows/Notepad.EXE"} {
+		raw, _ := json.Marshal(map[string]any{"path": name, "title": "notePAD", "timeout_ms": 10})
+		if r := s.executeTool(context.Background(), "app_open", raw); r.IsError {
+			t.Fatal(name, r)
+		}
+	}
+	if strings.Contains(strings.Join(b.calls, ","), "app_launch") {
+		t.Fatal(b.calls)
+	}
+	if !(windowFilter{Exe: "Notepad"}).matches(b.wins[0]) || (windowFilter{Exe: "notepad", Title: "missing"}).matches(b.wins[0]) {
+		t.Fatal("filter mismatch")
+	}
+}

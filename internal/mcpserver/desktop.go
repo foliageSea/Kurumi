@@ -58,8 +58,20 @@ type windowFilter struct {
 	Focused *bool  `json:"focused"`
 }
 
+func exeName(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	name = filepath.Base(strings.ReplaceAll(name, string(rune(92)), "/"))
+	if filepath.Ext(name) == "" {
+		name += ".exe"
+	}
+	return name
+}
+
 func (f windowFilter) matches(w agentctrl.WindowInfo) bool {
-	return (f.HWND == 0 || w.HWND == f.HWND) && (f.PID == 0 || w.PID == f.PID) && (f.Focused == nil || w.Focused == *f.Focused) && (f.Exe == "" || strings.EqualFold(f.Exe, w.Exe)) && (f.Class == "" || strings.EqualFold(f.Class, w.ClassName)) && strings.Contains(strings.ToLower(w.Title), strings.ToLower(f.Title))
+	return (f.HWND == 0 || w.HWND == f.HWND) && (f.PID == 0 || w.PID == f.PID) && (f.Focused == nil || w.Focused == *f.Focused) && (f.Exe == "" || strings.EqualFold(exeName(f.Exe), exeName(w.Exe))) && (f.Class == "" || strings.EqualFold(f.Class, w.ClassName)) && strings.Contains(strings.ToLower(w.Title), strings.ToLower(f.Title))
 }
 
 func (s *Server) windows(ctx context.Context) ([]agentctrl.WindowInfo, error) {
@@ -197,10 +209,7 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		if p.Path == "" {
 			return nil, fmt.Errorf("path 不能为空")
 		}
-		p.Exe = filepath.Base(p.Path)
-		if filepath.Ext(p.Exe) == "" {
-			p.Exe += ".exe"
-		}
+		p.Exe = exeName(p.Path)
 	}
 	wins, err := s.windows(ctx)
 	if err != nil {
@@ -254,10 +263,10 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 			if browser {
 				return strings.EqualFold(w.Exe, p.Exe) && strings.HasPrefix(w.ClassName, "Chrome_WidgetWin_")
 			}
-			return (windowFilter{Title: p.Title}).matches(w) && (w.PID == uint32(launch.PID) || strings.EqualFold(w.Exe, p.Exe) || p.Title != "")
+			return (windowFilter{Title: p.Title}).matches(w) && (w.PID == uint32(launch.PID) || strings.EqualFold(exeName(w.Exe), p.Exe) || p.Title != "")
 		})
 		if err != nil {
-			return nil, fmt.Errorf("进程 %d 已启动，但 %w", launch.PID, err)
+			return nil, fmt.Errorf("进程 %d 已启动，目标 exe=%q title=%q，启动前有 %d 个窗口，但 %w", launch.PID, p.Exe, p.Title, len(old), err)
 		}
 	}
 	if !target.Focused || target.Minimized {
