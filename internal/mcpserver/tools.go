@@ -32,7 +32,7 @@ func toolDefinitions() []toolDefinition {
 	defs := []toolDefinition{
 		{
 			Name:        "session_status",
-			Description: "任务开始时先调用，获取 Windows 子会话运行状态、分辨率、Session ID、控制代理连接状态与 AI 控制暂停状态。",
+			Description: "任务开始时先调用，获取 Windows 子会话运行状态、分辨率、Session ID、控制代理连接状态、应用启动及进程结束权限与 AI 控制暂停状态。",
 			InputSchema: objSchema(nil, nil),
 		},
 		{
@@ -235,6 +235,7 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 			return errorToolResult(err.Error())
 		}
 		st.MCPControlPaused = s.IsPaused()
+		st.Permissions = SessionPermissions{AppLaunch: s.backend.AllowAppLaunch(), ProcessKill: s.backend.AllowProcessKill()}
 		return jsonTextResult(st)
 
 	case "session_start":

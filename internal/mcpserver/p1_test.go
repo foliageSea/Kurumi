@@ -68,3 +68,18 @@ func TestP1Visibility(t *testing.T) {
 		}
 	}
 }
+
+func TestP1Permissions(t *testing.T) {
+	b := &mockBackend{}
+	s := New("test", b)
+	for _, enabled := range []bool{false, true} {
+		b.allowLaunch = enabled
+		b.allowKill = !enabled
+		s.SetPaused(enabled)
+		r := s.executeTool(context.Background(), "session_status", nil)
+		var st SessionStatus
+		if json.Unmarshal([]byte(r.Content[0].Text), &st) != nil || st.Permissions.AppLaunch != enabled || st.Permissions.ProcessKill == enabled || st.MCPControlPaused != enabled {
+			t.Fatal(r)
+		}
+	}
+}

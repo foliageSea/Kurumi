@@ -96,18 +96,24 @@ type callToolResult struct {
 
 // --- Backend bridge interface implemented by internal/app ---
 
+type SessionPermissions struct {
+	AppLaunch   bool `json:"app_launch"`
+	ProcessKill bool `json:"process_kill"`
+}
+
 // SessionStatus summarizes the live child session state for AI agents.
 type SessionStatus struct {
-	Running            bool   `json:"running"`
-	State              string `json:"state"`
-	Visible            bool   `json:"visible"`
-	ChildSessionID     uint32 `json:"child_session_id"`
-	DesktopWidth       int    `json:"desktop_width"`
-	DesktopHeight      int    `json:"desktop_height"`
-	ScalePct           int    `json:"scale_pct"`
-	InputAgentOnline   bool   `json:"input_agent_online"`
-	ControlAgentOnline bool   `json:"control_agent_online"`
-	MCPControlPaused   bool   `json:"mcp_control_paused"`
+	Permissions        SessionPermissions `json:"permissions"`
+	Running            bool               `json:"running"`
+	State              string             `json:"state"`
+	Visible            bool               `json:"visible"`
+	ChildSessionID     uint32             `json:"child_session_id"`
+	DesktopWidth       int                `json:"desktop_width"`
+	DesktopHeight      int                `json:"desktop_height"`
+	ScalePct           int                `json:"scale_pct"`
+	InputAgentOnline   bool               `json:"input_agent_online"`
+	ControlAgentOnline bool               `json:"control_agent_online"`
+	MCPControlPaused   bool               `json:"mcp_control_paused"`
 }
 
 // ProcessEntry describes one process running in the child session.
