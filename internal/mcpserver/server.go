@@ -18,9 +18,10 @@ import (
 
 // Server exposes Kurumi child-session controls as a local Streamable HTTP MCP server.
 type Server struct {
-	desktopMu sync.Mutex
-	version   string
-	backend   Backend
+	desktopMu   sync.Mutex
+	hiddenFocus focusSnapshot // protected by desktopMu
+	version     string
+	backend     Backend
 
 	mu         sync.RWMutex
 	httpSrv    *http.Server

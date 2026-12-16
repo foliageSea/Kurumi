@@ -262,10 +262,7 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		if err := decodeArgs(rawArgs, &p); err != nil {
 			return errorToolResult("参数错误: " + err.Error())
 		}
-		if err := s.backend.SetSessionVisibility(ctx, p.Visible); err != nil {
-			return errorToolResult(err.Error())
-		}
-		return jsonTextResult(map[string]any{"ok": true, "visible": p.Visible})
+		return s.setVisibility(ctx, p.Visible)
 
 	case "process_list":
 		var p struct {

@@ -39,3 +39,32 @@ func TestP1BrowserTitle(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+type visibilityMock struct {
+	desktopMock
+	changed bool
+}
+
+func (b *visibilityMock) SetSessionVisibility(_ context.Context, visible bool) error {
+	b.wins[0].Focused = false
+	b.wins[1].Focused = visible && b.changed
+	return nil
+}
+func (b *visibilityMock) CallAgent(ctx context.Context, method string, p, out any) error {
+	if method == agentctrl.MethodWindowFocus {
+		b.wins[0].Focused = true
+	}
+	return b.desktopMock.CallAgent(ctx, method, p, out)
+}
+func TestP1Visibility(t *testing.T) {
+	for _, changed := range []bool{true, false} {
+		b := &visibilityMock{changed: changed}
+		b.wins = []agentctrl.WindowInfo{{PID: 1, HWND: 10, Focused: true}, {PID: 2, HWND: 11}}
+		s := New("test", b)
+		s.setVisibility(context.Background(), false)
+		r := s.setVisibility(context.Background(), true)
+		if r.IsError || b.wins[0].Focused == changed || b.wins[1].Focused != changed {
+			t.Fatal(r, b.wins)
+		}
+	}
+}
