@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"kurumi/internal/agentctrl"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -233,5 +235,93 @@ func TestBrowserFocusAfterTitle(t *testing.T) {
 	got, err := New("test", b).verifyBrowserFocus(context.Background(), w)
 	if err != nil || !got.Focused || b.attempts != 1 {
 		t.Fatal(got, err, b.attempts)
+	}
+}
+
+func TestInteractiveCMD(t *testing.T) {
+	p := desktopParams{}
+	p.Path = "CMD"
+	if !interactiveCMD(p) {
+		t.Fatal("cmd not recognized")
+	}
+	p.Args = []string{"/K"}
+	if !interactiveCMD(p) {
+		t.Fatal("interactive /K")
+	}
+	for _, args := range [][]string{{"/c", "echo test"}, {"/k", "echo test"}, {";"}} {
+		p.Args = args
+		if interactiveCMD(p) {
+			t.Fatal(args)
+		}
+	}
+	p.Args = nil
+	p.Path = "other/cmd.exe"
+	if interactiveCMD(p) {
+		t.Fatal("custom executable")
+	}
+}
+func TestCMDHostReuse(t *testing.T) {
+	w := agentctrl.WindowInfo{HWND: 88, PID: 42, Exe: "WindowsTerminal.exe", ClassName: "CASCADIA_HOSTING_WINDOW_CLASS", Title: cmdTabTitle, Focused: true}
+	other := w
+	other.HWND = 89
+	other.Title = "PowerShell 7"
+	if cmdHost(other) {
+		t.Fatal("unrelated terminal")
+	}
+	b := &desktopMock{wins: []agentctrl.WindowInfo{other, w}}
+	b.allowLaunch = true
+	r := New("test", b).executeTool(context.Background(), "app_open", json.RawMessage(`{"path":"cmd"}`))
+	var out struct {
+		Window agentctrl.WindowInfo
+		Reused bool
+	}
+	if r.IsError || json.Unmarshal([]byte(r.Content[0].Text), &out) != nil || out.Window.HWND != 88 || !out.Reused || len(b.calls) != 1 {
+		t.Fatal(r, b.calls)
+	}
+	w.OwnerHWND = 3
+	if cmdHost(w) {
+		t.Fatal("owned dialog")
+	}
+}
+
+type terminalLaunchMock struct {
+	desktopMock
+	launched agentctrl.AppLaunchParams
+}
+
+func (b *terminalLaunchMock) CallAgent(ctx context.Context, method string, p, out any) error {
+	if method == agentctrl.MethodAppLaunch {
+		b.launched = p.(agentctrl.AppLaunchParams)
+		b.wins = append(b.wins, agentctrl.WindowInfo{HWND: 7, PID: 42, Exe: "WindowsTerminal.exe", ClassName: "CASCADIA_HOSTING_WINDOW_CLASS", Title: cmdTabTitle, Focused: true})
+	}
+	return b.desktopMock.CallAgent(ctx, method, p, out)
+}
+
+func TestCMDLaunchAndReuse(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("LOCALAPPDATA", dir)
+	t.Setenv("SystemRoot", dir)
+	alias := filepath.Join(dir, "Microsoft", "WindowsApps", "wt.exe")
+	if err := os.MkdirAll(filepath.Dir(alias), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(alias, nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+	b := &terminalLaunchMock{}
+	b.allowLaunch = true
+	s := New("test", b)
+	for _, reuse := range []bool{false, true} {
+		r := s.executeTool(context.Background(), "app_open", json.RawMessage(`{"path":"cmd.exe","timeout_ms":500}`))
+		var got struct {
+			Reused, Launched bool
+			Window           agentctrl.WindowInfo
+		}
+		if r.IsError || json.Unmarshal([]byte(r.Content[0].Text), &got) != nil || got.Reused != reuse || got.Launched == reuse || got.Window.HWND != 7 {
+			t.Fatal(r)
+		}
+	}
+	if b.launched.Path != alias || len(b.wins) != 1 || b.launched.Args[len(b.launched.Args)-1] != filepath.Join(dir, "System32", "cmd.exe") {
+		t.Fatal(b.launched)
 	}
 }

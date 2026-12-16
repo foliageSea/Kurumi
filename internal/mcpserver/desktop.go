@@ -23,7 +23,7 @@ func desktopTools() []toolDefinition {
 	return []toolDefinition{
 		{Name: "browser_open", Description: "打开网址首选。复用子会话 Chrome/Edge 并新开标签，否则用独立用户目录启动并等待窗口。需要允许 AI 启动应用。用 desktop_inspect 验证页面。", InputSchema: objSchema(map[string]any{"url": text("完整 HTTP(S) 网址，省略时仅打开浏览器"), "browser": browser, "wait_title": text("等待目标窗口标题包含此文字（忽略大小写），不代表页面加载完成"), "timeout_ms": timeout}, nil)},
 		{Name: "browser_navigate", Description: "在子会话现有 Chrome/Edge 当前标签页跳转，不启动进程。优先前台窗口，可指定 hwnd。需允许 AI 启动应用。", InputSchema: objSchema(map[string]any{"url": text("完整 HTTP(S) 网址"), "browser": browser, "wait_title": text("等待目标窗口标题包含此文字（忽略大小写），不代表页面加载完成"), "hwnd": number, "timeout_ms": timeout}, []string{"url"})},
-		{Name: "app_open", Description: "按程序名或路径打开图形应用，默认复用同名窗口，无窗口则启动并等待。传 args 时启动新请求。可用 title 匹配由其他进程接管的窗口。需允许 AI 启动应用。", InputSchema: objSchema(map[string]any{"path": text("如 notepad、notepad.exe 或绝对路径"), "args": map[string]any{"type": "array", "items": text("命令行参数")}, "work_dir": text("工作目录"), "title": text("标题包含此文字"), "timeout_ms": timeout, "new_instance": map[string]any{"type": "boolean"}}, []string{"path"})},
+		{Name: "app_open", Description: "按程序名或路径打开图形应用，默认复用同名窗口，无窗口则启动并等待。传 args 时启动新请求。交互式 cmd（无参数或仅 /k）使用 Windows Terminal。可用 title 匹配由其他进程接管的窗口。需允许 AI 启动应用。", InputSchema: objSchema(map[string]any{"path": text("如 notepad、notepad.exe 或绝对路径"), "args": map[string]any{"type": "array", "items": text("命令行参数")}, "work_dir": text("工作目录"), "title": text("标题包含此文字"), "timeout_ms": timeout, "new_instance": map[string]any{"type": "boolean"}}, []string{"path"})},
 		{Name: "window_wait", Description: "等待符合全部指定条件的可见窗口，至少指定一个条件。返回窗口详情，超时不重启应用。", InputSchema: objSchema(map[string]any{"title": text("标题包含此文字，忽略大小写"), "class_name": text("窗口类名"), "exe": text("进程文件名"), "pid": number, "hwnd": number, "focused": map[string]any{"type": "boolean"}, "timeout_ms": timeout}, nil)},
 		{Name: "desktop_inspect", Description: "一次获取子会话截图、原始屏幕尺寸、窗口列表和焦点句柄。", InputSchema: captureSchema()},
 	}
@@ -222,6 +222,45 @@ func mainCandidate(w agentctrl.WindowInfo) bool {
 	return !w.Popup || w.ClassName != "#32770"
 }
 
+const cmdTabTitle = "Kurumi CMD (cmd.exe)"
+
+// Only route the system interactive shell through Terminal. In particular,
+// do not reinterpret command strings or arbitrary program paths as wt options.
+func interactiveCMD(p desktopParams) bool {
+	if len(p.Args) > 0 && (len(p.Args) != 1 || !strings.EqualFold(p.Args[0], "/k")) {
+		return false
+	}
+	if strings.EqualFold(p.Path, "cmd") || strings.EqualFold(p.Path, "cmd.exe") {
+		return true
+	}
+	root := os.Getenv("SystemRoot")
+	return filepath.IsAbs(root) && strings.EqualFold(filepath.Clean(p.Path), filepath.Join(root, "System32", "cmd.exe"))
+}
+
+func cmdHost(w agentctrl.WindowInfo) bool {
+	return strings.EqualFold(w.Exe, "WindowsTerminal.exe") && w.ClassName == "CASCADIA_HOSTING_WINDOW_CLASS" && w.Title == cmdTabTitle && mainCandidate(w) && !w.Popup
+}
+
+func terminalRequest(p desktopParams) (agentctrl.AppLaunchParams, error) {
+	base := os.Getenv("LOCALAPPDATA")
+	if !filepath.IsAbs(base) {
+		return agentctrl.AppLaunchParams{}, fmt.Errorf("无法确定 Windows Terminal 别名目录")
+	}
+	wt := filepath.Join(base, "Microsoft", "WindowsApps", "wt.exe")
+	if _, err := exec.LookPath(wt); err != nil {
+		return agentctrl.AppLaunchParams{}, fmt.Errorf("未找到 Windows Terminal，请安装或启用 wt.exe 应用执行别名: %w", err)
+	}
+	args := []string{"-w", "new", "new-tab", "--title", cmdTabTitle, "--suppressApplicationTitle"}
+	if p.WorkDir != "" {
+		if strings.Contains(p.WorkDir, ";") {
+			return agentctrl.AppLaunchParams{}, fmt.Errorf("参数错误: 终端工作目录不支持分号")
+		}
+		args = append(args, "--startingDirectory", p.WorkDir)
+	}
+	args = append(args, filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe"))
+	return agentctrl.AppLaunchParams{Path: wt, Args: append(args, p.Args...), WorkDir: p.WorkDir}, nil
+}
+
 func (p desktopParams) launchMatch(w agentctrl.WindowInfo, old map[uint64]agentctrl.WindowInfo, pid uint32) bool {
 	if !(windowFilter{Title: p.Title}).matches(w) || (p.Title == "" && !mainCandidate(w)) {
 		return false
@@ -258,6 +297,10 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		}
 		p.Exe = exeName(p.Path)
 	}
+	hostedCMD := !browser && interactiveCMD(p)
+	if hostedCMD && p.Title != "" && !(windowFilter{Title: p.Title}).matches(agentctrl.WindowInfo{Title: cmdTabTitle}) {
+		return nil, fmt.Errorf("参数错误: 交互式 CMD 标题为 %q", cmdTabTitle)
+	}
 	wins, err := s.windows(ctx)
 	if err != nil {
 		return nil, err
@@ -272,6 +315,10 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		if browser {
 			kind := browserExe(w.Exe)
 			if kind == "" || !strings.HasPrefix(w.ClassName, "Chrome_WidgetWin_") || (p.Browser != "auto" && kind != p.Browser) || (p.HWND != 0 && p.HWND != w.HWND) {
+				continue
+			}
+		} else if hostedCMD {
+			if p.NewInstance || len(p.Args) > 0 || p.WorkDir != "" || !cmdHost(w) {
 				continue
 			}
 		} else if p.NewInstance || len(p.Args) > 0 || !p.matches(w) {
@@ -306,6 +353,12 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 			}
 			p.Exe = filepath.Base(path)
 		}
+		if hostedCMD {
+			p.AppLaunchParams, err = terminalRequest(p)
+			if err != nil {
+				return nil, err
+			}
+		}
 		var launch agentctrl.AppLaunchResult
 		if err := s.mutate(ctx, agentctrl.MethodAppLaunch, p.AppLaunchParams, &launch); err != nil {
 			return nil, err
@@ -314,6 +367,10 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 			if browser {
 				_, exists := old[w.HWND]
 				return !exists && mainCandidate(w) && strings.EqualFold(w.Exe, p.Exe)
+			}
+			if hostedCMD {
+				_, exists := old[w.HWND]
+				return !exists && cmdHost(w)
 			}
 			return p.launchMatch(w, old, uint32(launch.PID))
 		})
@@ -374,6 +431,10 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		}
 	}
 	result := map[string]any{"window": target, "reused": reused, "window_verified": true, "launched": launched}
+	if hostedCMD {
+		result["match_strategy"] = "windows_terminal_cmd"
+		result["content_verified"] = false
+	}
 	if launched {
 		result["content_verified"] = false
 		if reused {
