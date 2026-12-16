@@ -66,12 +66,13 @@ Kurumi 使用 Windows 自带的子会话和 RDP ActiveX 组件，不需要安装
 
 ## 输入代理
 
-同一个输入代理进程提供 3D 鼠标输入和 AI 桌面控制两项能力。**代理应运行在子会话中，Kurumi 控制台则运行在主桌面。**
+同一个输入代理进程同时提供 **3D 鼠标输入**和 **AI 桌面控制**两项能力。**代理运行在子会话中，Kurumi 控制台运行在主桌面**，且代理进程会自动脱离控制台窗口，不会弹出额外命令行黑框。
 
-- **当前子会话已打开**：在「设置 → 游戏鼠标」点击「复制启动命令」，切换到子会话，按 Win + R，粘贴并运行。命令使用当前程序的完整路径和 `--input-agent` 参数。
-- **以后自动启动**：打开「随子会话自动启动输入代理」。它会注册当前用户的登录启动项，并通过 `--only-child-session` 让代理在主桌面登录时自动退出。对于已经登录的子会话，仍可先手动启动。
+- **自动拉起与重连**：子会话连接后，只要启用了本地 MCP 服务、游戏鼠标或自动启动选项，Kurumi 会自动在子会话中启动输入代理并在离线时退避重连。控制台顶部会显示「AI 控制已就绪 / AI 代理未连接」与「3D 代理在线」状态。
+- **手动重连或启动**：如果代理仍未连接，可在「设置 → AI MCP」点击「重新连接代理」；也可在「设置 → 游戏鼠标」点击「复制启动命令」，切到子会话按 `Win + R` 粘贴运行（使用当前程序完整路径和 `--input-agent` 参数）。
+- **随子会话登录自启动**：开启「随子会话自动启动输入代理」会写入当前用户的登录启动项，并通过 `--only-child-session` 让代理在主桌面登录时自动静默退出。
 
-使用 AI 控制前，在「设置 → AI MCP」确认「子会话控制代理」在线。若只需要调整游戏视角，可在「游戏鼠标」中设置 RDP 原生相对鼠标和灵敏度。
+使用 AI 控制前，确认「子会话控制代理」状态为已连接。若只需调整游戏视角，可在「设置 → 游戏鼠标」中配置 RDP 原生相对鼠标和灵敏度。
 
 ## 接入 AI Agent
 
@@ -79,7 +80,7 @@ Kurumi 使用 Windows 自带的子会话和 RDP ActiveX 组件，不需要安装
 
 在「设置 → AI MCP」中生成访问令牌，然后开启「启用本地 AI MCP 服务」。服务默认关闭，仅监听本机回环地址，默认端口为 `18960`。
 
-> **安全提示**：令牌留空时，本机客户端无需认证即可调用服务。建议设置令牌，只连接可信客户端，不要公开配置文件。启动应用、结束进程两项专用工具的授权默认关闭；这并不阻止客户端通过键鼠操作桌面。
+> **安全提示**：令牌留空时，本机客户端无需认证即可调用服务。建议设置令牌，只连接可信客户端，不要公开配置文件。启动应用类工具（`app_open`、`app_launch`、`browser_open`、`browser_navigate`）和结束进程工具（`process_kill`）的授权默认关闭；注意这并不阻止客户端通过键鼠直接操作桌面。
 
 ### 2. 选择一种连接方式
 
@@ -106,18 +107,19 @@ Kurumi 使用 Windows 自带的子会话和 RDP ActiveX 组件，不需要安装
 
 > 检查 Kurumi 子会话状态。如果桌面正在运行且控制代理在线，列出当前窗口；否则只报告状态。不要启动应用、断开或注销会话。
 
-正常操作时，先调用 `session_status`。若 `running=true`，直接复用当前连接；否则按需调用 `session_start`。启动请求成功不代表桌面已就绪，等 `control_agent_online=true` 后再操作。先用 `window_list` 查找现有窗口，避免重复启动应用。任务结束后默认保留会话。
+正常操作时，先调用 `session_status`。若 `running=true`，直接复用当前连接；否则按需调用 `session_start`。启动请求成功不代表桌面已就绪，等 `control_agent_online=true` 后再操作。推荐使用 `desktop_inspect` 一次性获取截图和窗口列表，打开网页优先使用 `browser_open` / `browser_navigate`，打开图形应用优先使用 `app_open` 并配合 `window_wait` 等待窗口就绪，避免重复启动应用。任务结束后默认保留会话。
 
 | 能力 | MCP 工具 |
 | --- | --- |
 | 会话 | `session_status`、`session_start`、`session_stop`、`session_set_visibility` |
-| 桌面与窗口 | `screen_capture`、`window_list`、`window_focus` |
+| 桌面与窗口 | `desktop_inspect`、`screen_capture`、`window_list`、`window_focus`、`window_wait` |
+| 浏览器 | `browser_open`、`browser_navigate` |
+| 应用与进程 | `app_open`、`app_launch`、`process_list`、`process_kill` |
 | 鼠标 | `mouse_move`、`mouse_click`、`mouse_drag`、`mouse_scroll` |
 | 键盘与剪贴板 | `keyboard_type`、`keyboard_hotkey`、`clipboard_get`、`clipboard_set` |
-| 应用与进程 | `app_launch`、`process_list`、`process_kill` |
 
 - 鼠标坐标以原始屏幕尺寸 `screen_width × screen_height` 为准，不是缩放后截图的尺寸。
-- 「暂停 AI」会阻止操作类工具，但仍允许查询状态、列出进程和窗口、截图及读取剪贴板。需要停止所有访问时，请关闭 MCP 服务。
+- 「暂停 AI」会阻止操作类工具，但仍允许查询状态、列出进程和窗口、截图（含 `desktop_inspect`）及读取剪贴板。需要停止所有访问时，请关闭 MCP 服务。
 - `session_stop` 默认请求断开；若启用了「断开时注销子会话」，即使未传 `logoff=true` 也会注销。需要保留工作时，不要把它作为任务结束的清理步骤。
 
 ## 常见问题
@@ -126,7 +128,7 @@ Kurumi 使用 Windows 自带的子会话和 RDP ActiveX 组件，不需要安装
 | --- | --- |
 | 环境检查未通过 | 检查 Windows 版本、子会话开关以及 `mstscax.dll` 和 `atl.dll` 组件。完成系统设置后刷新「运行环境」 |
 | 隐藏后画面停止更新 | 优先选择离屏保活，检查「防最小化冻结」是否生效，并确认应用自身没有在失去焦点时暂停 |
-| MCP 可以查状态，但无法截图或控制 | 确认控制代理已在目标子会话内启动；若只能读取不能操作，检查「暂停 AI」和工具授权 |
+| MCP 可以查状态，但无法截图或控制 | 确认子会话控制代理已连接（可在「设置 → AI MCP」点击「重新连接代理」）；若只能读取不能操作，检查「暂停 AI」和工具授权 |
 | 客户端无法连接或返回 401 | 确认本地服务正在运行，核对端口和令牌。修改配置后重新连接客户端；stdio 模式下重启桥接进程 |
 | 长时间显示「注销中」 | Windows 仍在清理，或 Kurumi 暂时无法确认释放。检查系统会话状态，不要重复启动或注销 |
 
@@ -163,15 +165,29 @@ go test ./... -count=1
 
 真实子会话连接测试默认跳过。仅在允许创建实际连接的 Windows 测试环境中设置 `KURUMI_LIVE_RDP_TEST=1`，再运行 `go test ./internal/rdphost -run TestLiveChildSessionHost -count=1 -v`。
 
+### 发版流程
+
+本地未打包运行时的默认版本号为 `dev`；正式发布版本由 `go tool mygo build -version` 在构建阶段注入。使用 [scripts/release.ps1](scripts/release.ps1) 可自动同步 [mygo.json](mygo.json) 和 [README.md](README.md) 中的版本号、运行测试、创建 `v*` 标签并推送，随后由 [release.yml](.github/workflows/release.yml) 自动构建便携版、安装程序与 `SHA256SUMS.txt` 并发布 GitHub Release：
+
+```powershell
+# 预览发版步骤（不修改文件、不提交）
+.\scripts\release.ps1 0.1.2 -DryRun
+
+# 正式同步版本号、打 tag 并推送触发 CI 发版
+.\scripts\release.ps1 0.1.2
+```
+
 ### 源码导航
 
 | 位置 | 职责 |
 | --- | --- |
 | [main.go](main.go) | 控制台、系统授权辅助、输入代理及 stdio 桥接入口 |
-| [internal/app](internal/app) | 控制台、子会话窗口、托盘、快捷键与会话生命周期 |
+| [internal/app](internal/app) | 控制台、子会话窗口、托盘、快捷键、代理自拉起与会话生命周期 |
 | [internal/childsession](internal/childsession) | Windows WTS 接口、环境检测、会话与进程管理 |
 | [internal/rdphost](internal/rdphost) | RDP ActiveX 宿主、窗口布局和鼠标处理 |
-| [internal/inputbridge](internal/inputbridge) | 3D 相对鼠标输入与代理自启动 |
+| [internal/inputbridge](internal/inputbridge) | 3D 相对鼠标输入、代理拉起与自启动 |
 | [internal/agentctrl](internal/agentctrl) | 子会话内的截图、键鼠、窗口及剪贴板操作 |
 | [internal/mcpserver](internal/mcpserver) | MCP 服务、工具定义、访问控制及 stdio 桥接 |
 | [internal/config](internal/config) | 配置默认值、校验、加载与保存 |
+| [scripts/release.ps1](scripts/release.ps1) | 版本号同步、测试校验、打标与推送脚本 |
+| [.github/workflows/release.yml](.github/workflows/release.yml) | Windows 便携版与安装程序自动化构建发布流水线 |
