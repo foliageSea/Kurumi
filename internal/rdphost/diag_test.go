@@ -26,6 +26,17 @@ func TestRawInputStructSizes64Bit(t *testing.T) {
 	}
 }
 
+func TestEmbeddedBounds(t *testing.T) {
+	lay := calcAspectFitLayout(1584, 890, 1600, 900, true, false)
+	pre := embeddedBounds(lay, 1584, 890, false)
+	if pre.X != -1 || pre.Y != -1 || pre.W != 1586 || pre.H != 892 {
+		t.Fatal(pre)
+	}
+	if got := embeddedBounds(lay, 1584, 890, true); got != lay {
+		t.Fatal(got)
+	}
+}
+
 func TestCalcAspectFitLayout(t *testing.T) {
 	// 1. Maximized 1920x1040 viewport with 1280x720 desktop (connected + SmartSizing):
 	// scale = 1040/720 = 1.4444 -> 144%, 1843x1037 centered horizontally.

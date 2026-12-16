@@ -122,8 +122,6 @@ func (a *App) viewStageWindow(c *ui.Context) {
 			})
 		})
 
-		ui.Box(c).FillWidth().Height(1).Background(p.border)
-
 		// 2. Viewport placeholder beneath custom title bar (covered by embedded RDP child HWND).
 		ui.Column(c).Grow(1).FillWidth().Center().Gap(8).Children(func() {
 			statusText := "正在连接子会话..."

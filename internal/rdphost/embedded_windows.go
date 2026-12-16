@@ -159,6 +159,7 @@ func (h *Host) AttachToParent(parentHwnd uintptr, topInsetDIP int, opts Options)
 	}
 
 	h.mu.Lock()
+	ctrl.embedded = true
 	h.ctrl = ctrl
 	h.snap.State = StateConnecting
 	h.snap.ScalePct = 100

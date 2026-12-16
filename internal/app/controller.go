@@ -764,7 +764,7 @@ func (a *App) startChildSession() {
 	a.stageWin = sw
 
 	hwnd := sw.NativeHandle()
-	err := a.host.AttachToParent(hwnd, stageTitleBarHeight+1, opts)
+	err := a.host.AttachToParent(hwnd, stageTitleBarHeight, opts)
 	a.busyOp = false
 	if err != nil {
 		a.addLog("ERROR", fmt.Sprintf("启动子会话失败: %v", err))

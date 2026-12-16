@@ -28,6 +28,7 @@ var iidIMsRdpExtendedSettings = ole.NewGUID("{302D8188-0052-4807-806A-362B628F9A
 
 // rdpControl wraps the COM interfaces of an embedded MsTscAx ActiveX control.
 type rdpControl struct {
+	embedded          bool
 	axHwnd            uintptr
 	unk               *ole.IUnknown
 	disp              *ole.IDispatch
@@ -559,6 +560,16 @@ func (c *rdpControl) setZoomLevel(target uint32) uint32 {
 	return applied
 }
 
+// MsTscAx paints a one-pixel outline inside its client area while connecting.
+// Clip just that startup surface at the parent, never the connected desktop.
+func embeddedBounds(lay aspectLayout, width, height int, connected bool) aspectLayout {
+	if !connected {
+		lay.X, lay.Y = -1, -1
+		lay.W, lay.H = width+2, height+2
+	}
+	return lay
+}
+
 // LayoutViewport positions and scales the RDP ActiveX surface inside viewportW x viewportH
 // while strictly preserving the configured desktop aspect ratio (both downscaling and upscaling).
 // Returns the effective display scale percentage.
@@ -597,6 +608,9 @@ func (c *rdpControl) LayoutViewport(viewportW, viewportH int, connected bool) in
 		}
 	}
 
+	if c.embedded {
+		lay = embeddedBounds(lay, viewportW, viewportH, connected)
+	}
 	procMoveWindow.Call(c.axHwnd, uintptr(lay.X), uintptr(lay.Y), uintptr(lay.W), uintptr(lay.H), 1)
 	return lay.ScalePct
 }
