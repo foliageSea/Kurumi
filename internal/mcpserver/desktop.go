@@ -203,6 +203,23 @@ func mainCandidate(w agentctrl.WindowInfo) bool {
 	return !w.Popup || w.ClassName != "#32770"
 }
 
+func (p desktopParams) launchMatch(w agentctrl.WindowInfo, old map[uint64]agentctrl.WindowInfo, pid uint32) bool {
+	if !(windowFilter{Title: p.Title}).matches(w) || (p.Title == "" && !mainCandidate(w)) {
+		return false
+	}
+	same := strings.EqualFold(exeName(w.Exe), p.Exe)
+	terminal := strings.EqualFold(p.Exe, "cmd.exe") && strings.EqualFold(w.Exe, "WindowsTerminal.exe") && (strings.Contains(strings.ToLower(w.Title), "cmd") || strings.Contains(w.Title, "命令提示符"))
+	prev, exists := old[w.HWND]
+	if !exists {
+		return (pid != 0 && pid == w.PID) || same || terminal || p.Title != ""
+	}
+	// An unchanged host is not evidence that a new tab was created.
+	if p.NewInstance || prev.PID != w.PID || !w.Focused || prev.Title == w.Title {
+		return false
+	}
+	return same || terminal || (p.Title != "" && !(windowFilter{Title: p.Title}).matches(prev))
+}
+
 func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) (any, error) {
 	browser := name != "app_open"
 	if browser {
@@ -226,10 +243,10 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 	if err != nil {
 		return nil, err
 	}
-	old := map[uint64]bool{}
+	old := map[uint64]agentctrl.WindowInfo{}
 	var target agentctrl.WindowInfo
 	for _, w := range wins {
-		old[w.HWND] = true
+		old[w.HWND] = w
 		if (browser || p.Title == "") && !mainCandidate(w) {
 			continue
 		}
@@ -246,6 +263,7 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		}
 	}
 	reused := target.HWND != 0
+	launched := !reused
 	if !reused {
 		if name == "browser_navigate" {
 			return nil, fmt.Errorf("未找到匹配的浏览器窗口，请先用 browser_open")
@@ -271,17 +289,16 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 			return nil, err
 		}
 		target, err = s.waitWindow(ctx, func(w agentctrl.WindowInfo) bool {
-			if old[w.HWND] || ((browser || p.Title == "") && !mainCandidate(w)) {
-				return false
-			}
 			if browser {
-				return strings.EqualFold(w.Exe, p.Exe) && strings.HasPrefix(w.ClassName, "Chrome_WidgetWin_")
+				_, exists := old[w.HWND]
+				return !exists && mainCandidate(w) && strings.EqualFold(w.Exe, p.Exe)
 			}
-			return (windowFilter{Title: p.Title}).matches(w) && (w.PID == uint32(launch.PID) || strings.EqualFold(exeName(w.Exe), p.Exe) || p.Title != "")
+			return p.launchMatch(w, old, uint32(launch.PID))
 		})
 		if err != nil {
 			return nil, fmt.Errorf("进程 %d 已启动，目标 exe=%q title=%q，启动前有 %d 个窗口，但 %w", launch.PID, p.Exe, p.Title, len(old), err)
 		}
+		_, reused = old[target.HWND]
 	}
 	if !target.Focused || target.Minimized {
 		if err := s.mutate(ctx, agentctrl.MethodWindowFocus, agentctrl.WindowFocusParams{HWND: target.HWND}, nil); err != nil {
@@ -303,7 +320,13 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 			return nil, err
 		}
 	}
-	result := map[string]any{"window": target, "reused": reused, "window_verified": true}
+	result := map[string]any{"window": target, "reused": reused, "window_verified": true, "launched": launched}
+	if launched {
+		result["content_verified"] = false
+		if reused {
+			result["match_strategy"] = "focused_title_changed"
+		}
+	}
 	if browser && p.URL != "" {
 		result["url_submitted"] = true
 		result["page_verified"] = false

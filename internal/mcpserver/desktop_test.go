@@ -137,3 +137,34 @@ func TestP0ChromePopup(t *testing.T) {
 		t.Fatal("tool window")
 	}
 }
+
+func TestP0Reuse(t *testing.T) {
+	p := desktopParams{}
+	p.Exe = "cmd.exe"
+	w := agentctrl.WindowInfo{HWND: 9, PID: 10, Exe: "WindowsTerminal.exe", Title: "PowerShell", Focused: true}
+	old := map[uint64]agentctrl.WindowInfo{9: w}
+	if p.launchMatch(w, old, 42) {
+		t.Fatal("unchanged host")
+	}
+	w.Title = "cmd.exe"
+	if !p.launchMatch(w, old, 42) {
+		t.Fatal("terminal reuse")
+	}
+	p.NewInstance = true
+	if p.launchMatch(w, old, 42) {
+		t.Fatal("new instance must be new")
+	}
+	p.NewInstance = false
+	p.Exe = "notepad.exe"
+	w.Exe = "Notepad.exe"
+	w.Title = "first"
+	old[9] = w
+	w.Title = "second"
+	if !p.launchMatch(w, old, 42) {
+		t.Fatal("changed document")
+	}
+	w.Focused = false
+	if p.launchMatch(w, old, 42) {
+		t.Fatal("background update")
+	}
+}
