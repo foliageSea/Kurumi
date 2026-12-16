@@ -162,17 +162,20 @@ type KeyboardHotkeyParams struct {
 }
 
 type WindowInfo struct {
-	Exe       string `json:"exe,omitempty"`
-	HWND      uint64 `json:"hwnd"`
-	Title     string `json:"title"`
-	ClassName string `json:"class_name"`
-	PID       uint32 `json:"pid"`
-	X         int    `json:"x"`
-	Y         int    `json:"y"`
-	Width     int    `json:"width"`
-	Height    int    `json:"height"`
-	Minimized bool   `json:"minimized"`
-	Focused   bool   `json:"focused"`
+	OwnerHWND  uint64 `json:"owner_hwnd,omitempty"`
+	ToolWindow bool   `json:"is_tool_window,omitempty"`
+	Popup      bool   `json:"is_popup,omitempty"`
+	Exe        string `json:"exe,omitempty"`
+	HWND       uint64 `json:"hwnd"`
+	Title      string `json:"title"`
+	ClassName  string `json:"class_name"`
+	PID        uint32 `json:"pid"`
+	X          int    `json:"x"`
+	Y          int    `json:"y"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
+	Minimized  bool   `json:"minimized"`
+	Focused    bool   `json:"focused"`
 }
 
 type WindowListResult struct {

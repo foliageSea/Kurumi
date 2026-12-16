@@ -192,6 +192,17 @@ func browserPath(choice string) (string, string, error) {
 	return "", "", fmt.Errorf("未找到指定浏览器，请安装 Chrome 或 Edge")
 }
 
+// Browser navigation must never type into a transient UI surface.
+func mainCandidate(w agentctrl.WindowInfo) bool {
+	if w.OwnerHWND != 0 || w.ToolWindow {
+		return false
+	}
+	if browserExe(w.Exe) != "" {
+		return !w.Popup && strings.HasPrefix(w.ClassName, "Chrome_WidgetWin_") && !(w.Width > 0 && w.Height > 0 && w.Width <= 360 && w.Height <= 180)
+	}
+	return !w.Popup || w.ClassName != "#32770"
+}
+
 func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) (any, error) {
 	browser := name != "app_open"
 	if browser {
@@ -219,6 +230,9 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 	var target agentctrl.WindowInfo
 	for _, w := range wins {
 		old[w.HWND] = true
+		if (browser || p.Title == "") && !mainCandidate(w) {
+			continue
+		}
 		if browser {
 			kind := browserExe(w.Exe)
 			if kind == "" || !strings.HasPrefix(w.ClassName, "Chrome_WidgetWin_") || (p.Browser != "auto" && kind != p.Browser) || (p.HWND != 0 && p.HWND != w.HWND) {
@@ -257,7 +271,7 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 			return nil, err
 		}
 		target, err = s.waitWindow(ctx, func(w agentctrl.WindowInfo) bool {
-			if old[w.HWND] {
+			if old[w.HWND] || ((browser || p.Title == "") && !mainCandidate(w)) {
 				return false
 			}
 			if browser {
@@ -302,9 +316,9 @@ func (s *Server) navigate(ctx context.Context, w agentctrl.WindowInfo, key, addr
 		method string
 		params any
 	}{
-		{agentctrl.MethodKeyboardKey, agentctrl.KeyboardHotkeyParams{Keys: []string{"ctrl", key}}},
-		{agentctrl.MethodKeyboardType, agentctrl.KeyboardTypeParams{Text: address}},
-		{agentctrl.MethodKeyboardKey, agentctrl.KeyboardHotkeyParams{Keys: []string{"enter"}}},
+		{agentctrl.MethodKeyboardKey, agentctrl.KeyboardHotkeyParams{ExpectedHWND: w.HWND, Keys: []string{"ctrl", key}}},
+		{agentctrl.MethodKeyboardType, agentctrl.KeyboardTypeParams{ExpectedHWND: w.HWND, Text: address}},
+		{agentctrl.MethodKeyboardKey, agentctrl.KeyboardHotkeyParams{ExpectedHWND: w.HWND, Keys: []string{"enter"}}},
 	} {
 		if i > 0 {
 			select {

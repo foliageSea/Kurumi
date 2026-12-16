@@ -24,6 +24,8 @@ const (
 
 var (
 	modUser32Desk             = windows.NewLazySystemDLL("user32.dll")
+	procWindowOwner           = modUser32Desk.NewProc("GetWindow")
+	procStyle                 = modUser32Desk.NewProc("GetWindowLongW")
 	procEnumWindows           = modUser32Desk.NewProc("EnumWindows")
 	procIsWindow              = modUser32Desk.NewProc("IsWindow")
 	procIsWindowVisible       = modUser32Desk.NewProc("IsWindowVisible")
@@ -89,7 +91,12 @@ var enumCallback = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
 	procGetWindowThreadProcID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	iconic, _, _ := procIsIconic.Call(hwnd)
 
+	owner, _, _ := procWindowOwner.Call(hwnd, 4)      // GW_OWNER
+	style, _, _ := procStyle.Call(hwnd, ^uintptr(15)) // GWL_STYLE (-16)
+	ex, _, _ := procStyle.Call(hwnd, ^uintptr(19))    // GWL_EXSTYLE (-20)
 	enumList = append(enumList, WindowInfo{
+		OwnerHWND: uint64(owner), ToolWindow: ex&0x80 != 0, // WS_EX_TOOLWINDOW
+		Popup:     style&0x80000000 != 0 && style&0x00c00000 == 0, // WS_POPUP without caption
 		Exe:       processExe(pid),
 		HWND:      uint64(hwnd),
 		Title:     title,

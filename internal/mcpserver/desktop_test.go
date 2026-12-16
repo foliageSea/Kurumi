@@ -109,3 +109,31 @@ func TestP0NotepadNames(t *testing.T) {
 		t.Fatal("filter mismatch")
 	}
 }
+
+func TestP0ChromePopup(t *testing.T) {
+	main := agentctrl.WindowInfo{HWND: 1, Exe: "chrome.exe", ClassName: "Chrome_WidgetWin_1", Width: 1616, Height: 868, Focused: true}
+	popup := main
+	popup.HWND = 2
+	popup.Width = 302
+	popup.Height = 140
+	b := &desktopMock{wins: []agentctrl.WindowInfo{main, popup}}
+	b.allowLaunch = true
+	s := New("test", b)
+	r := s.executeTool(context.Background(), "app_open", json.RawMessage(`{"path":"chrome"}`))
+	var res struct {
+		Window agentctrl.WindowInfo `json:"window"`
+	}
+	if r.IsError || json.Unmarshal([]byte(r.Content[0].Text), &res) != nil || res.Window.HWND != 1 {
+		t.Fatal(r)
+	}
+	popup = main
+	popup.OwnerHWND = 3
+	if mainCandidate(popup) {
+		t.Fatal("owned popup")
+	}
+	popup.OwnerHWND = 0
+	popup.ToolWindow = true
+	if mainCandidate(popup) {
+		t.Fatal("tool window")
+	}
+}
