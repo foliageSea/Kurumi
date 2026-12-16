@@ -11,6 +11,8 @@ import (
 	"runtime/debug"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"kurumi/internal/agentctrl"
 	"kurumi/internal/app"
 	"kurumi/internal/childsession"
@@ -70,6 +72,10 @@ func main() {
 	}
 
 	if *inputAgent {
+		// MyGo dev builds use the console subsystem. Detach only this process;
+		// never hide or close a terminal shared with the caller. GUI builds
+		// normally have no console, so FreeConsole is a harmless no-op there.
+		_, _, _ = windows.NewLazySystemDLL("kernel32.dll").NewProc("FreeConsole").Call()
 		release, err := inputbridge.AcquireAgent()
 		if err != nil {
 			log.Fatal(err)

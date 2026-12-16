@@ -154,8 +154,8 @@ go tool mygo build -platform windows/amd64
 ```
 
 ```powershell
-# 直接编译，不经过 MyGo 打包流程
-go build -tags=mygo_nowebview -o Kurumi.exe .
+# 直接编译为 Windows GUI 程序，避免子会话启动代理时创建终端
+go build -tags=mygo_nowebview -ldflags="-H=windowsgui" -o Kurumi.exe .
 
 # 常规测试，包括无头 UI 测试
 go test ./... -count=1
