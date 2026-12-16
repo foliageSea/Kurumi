@@ -22,3 +22,20 @@ func TestP1Screen(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestP1BrowserTitle(t *testing.T) {
+	b := &desktopMock{wins: []agentctrl.WindowInfo{{HWND: 5, PID: 4, Focused: true, ClassName: "Chrome_WidgetWin_1", Exe: "chrome.exe", Title: "Example Domain"}, {HWND: 6, Title: "Wrong"}}}
+	b.allowLaunch = true
+	s := New("test", b)
+	call := func(raw string) callToolResult {
+		return s.executeTool(context.Background(), "browser_open", json.RawMessage(raw))
+	}
+	r := call(`{"wait_title":"example"}`)
+	var v map[string]any
+	if r.IsError || json.Unmarshal([]byte(r.Content[0].Text), &v) != nil || v["title_matched"] != true || v["page_verified"] != false {
+		t.Fatal(r)
+	}
+	if r = call(`{"wait_title":"Wrong","timeout_ms":10}`); !r.IsError || !strings.Contains(r.Content[0].Text, "TIMEOUT") {
+		t.Fatal(r)
+	}
+}

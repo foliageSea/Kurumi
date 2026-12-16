@@ -21,8 +21,8 @@ func desktopTools() []toolDefinition {
 	timeout := map[string]any{"type": "integer", "minimum": 1, "maximum": 15000, "description": "等待窗口的毫秒数，默认 10000"}
 	browser := map[string]any{"type": "string", "enum": []string{"auto", "chrome", "edge"}}
 	return []toolDefinition{
-		{Name: "browser_open", Description: "打开网址首选。复用子会话 Chrome/Edge 并新开标签，否则用独立用户目录启动并等待窗口。需要允许 AI 启动应用。用 desktop_inspect 验证页面。", InputSchema: objSchema(map[string]any{"url": text("完整 HTTP(S) 网址，省略时仅打开浏览器"), "browser": browser, "timeout_ms": timeout}, nil)},
-		{Name: "browser_navigate", Description: "在子会话现有 Chrome/Edge 当前标签页跳转，不启动进程。优先前台窗口，可指定 hwnd。需允许 AI 启动应用。", InputSchema: objSchema(map[string]any{"url": text("完整 HTTP(S) 网址"), "browser": browser, "hwnd": number, "timeout_ms": timeout}, []string{"url"})},
+		{Name: "browser_open", Description: "打开网址首选。复用子会话 Chrome/Edge 并新开标签，否则用独立用户目录启动并等待窗口。需要允许 AI 启动应用。用 desktop_inspect 验证页面。", InputSchema: objSchema(map[string]any{"url": text("完整 HTTP(S) 网址，省略时仅打开浏览器"), "browser": browser, "wait_title": text("等待目标窗口标题包含此文字（忽略大小写），不代表页面加载完成"), "timeout_ms": timeout}, nil)},
+		{Name: "browser_navigate", Description: "在子会话现有 Chrome/Edge 当前标签页跳转，不启动进程。优先前台窗口，可指定 hwnd。需允许 AI 启动应用。", InputSchema: objSchema(map[string]any{"url": text("完整 HTTP(S) 网址"), "browser": browser, "wait_title": text("等待目标窗口标题包含此文字（忽略大小写），不代表页面加载完成"), "hwnd": number, "timeout_ms": timeout}, []string{"url"})},
 		{Name: "app_open", Description: "按程序名或路径打开图形应用，默认复用同名窗口，无窗口则启动并等待。传 args 时启动新请求。可用 title 匹配由其他进程接管的窗口。需允许 AI 启动应用。", InputSchema: objSchema(map[string]any{"path": text("如 notepad、notepad.exe 或绝对路径"), "args": map[string]any{"type": "array", "items": text("命令行参数")}, "work_dir": text("工作目录"), "title": text("标题包含此文字"), "timeout_ms": timeout, "new_instance": map[string]any{"type": "boolean"}}, []string{"path"})},
 		{Name: "window_wait", Description: "等待符合全部指定条件的可见窗口，至少指定一个条件。返回窗口详情，超时不重启应用。", InputSchema: objSchema(map[string]any{"title": text("标题包含此文字，忽略大小写"), "class_name": text("窗口类名"), "exe": text("进程文件名"), "pid": number, "hwnd": number, "focused": map[string]any{"type": "boolean"}, "timeout_ms": timeout}, nil)},
 		{Name: "desktop_inspect", Description: "一次获取子会话截图、原始屏幕尺寸、窗口列表和焦点句柄。", InputSchema: captureSchema()},
@@ -110,6 +110,7 @@ type desktopParams struct {
 	windowFilter
 	agentctrl.AppLaunchParams
 	URL         string `json:"url"`
+	WaitTitle   string `json:"wait_title"`
 	Browser     string `json:"browser"`
 	Timeout     int    `json:"timeout_ms"`
 	NewInstance bool   `json:"new_instance"`
@@ -128,6 +129,7 @@ func (s *Server) desktopAction(ctx context.Context, name string, raw json.RawMes
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(p.Timeout)*time.Millisecond)
 	defer cancel()
+	p.WaitTitle = strings.TrimSpace(p.WaitTitle)
 	p.Title = strings.TrimSpace(p.Title)
 	if name == "window_wait" {
 		if p.windowFilter == (windowFilter{}) {
@@ -271,7 +273,10 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 	launched := !reused
 	if !reused {
 		if name == "browser_navigate" {
-			return nil, fmt.Errorf("未找到匹配的浏览器窗口，请先用 browser_open")
+			if p.HWND != 0 {
+				return nil, fmt.Errorf("HWND_NOT_FOUND: 未找到匹配的浏览器主窗口 %d", p.HWND)
+			}
+			return nil, fmt.Errorf("BROWSER_NOT_FOUND: 未找到匹配的浏览器窗口，请先用 browser_open")
 		}
 		if browser {
 			path, kind, err := browserPath(p.Browser)
@@ -325,12 +330,27 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 			return nil, err
 		}
 	}
+	if browser && p.WaitTitle != "" {
+		filter := windowFilter{HWND: target.HWND, PID: target.PID, Title: p.WaitTitle}
+		matched, waitErr := s.waitWindow(ctx, filter.matches)
+		if waitErr != nil {
+			if ctx.Err() == context.DeadlineExceeded {
+				return nil, fmt.Errorf("TIMEOUT: 浏览器窗口 %d 标题未匹配 %q，url_submitted=%t，请先检查页面，不要重复导航", target.HWND, p.WaitTitle, p.URL != "")
+			}
+			return nil, waitErr
+		}
+		target = matched
+	}
 	result := map[string]any{"window": target, "reused": reused, "window_verified": true, "launched": launched}
 	if launched {
 		result["content_verified"] = false
 		if reused {
 			result["match_strategy"] = "focused_title_changed"
 		}
+	}
+	if browser && p.WaitTitle != "" {
+		result["title_matched"] = true
+		result["page_verified"] = false
 	}
 	if browser && p.URL != "" {
 		result["url_submitted"] = true
