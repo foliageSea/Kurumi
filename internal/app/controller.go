@@ -51,7 +51,7 @@ const (
 )
 
 // defaultAppVersion matches mygo.json and can also be overridden at build time via -ldflags.
-var defaultAppVersion = "0.1.0"
+var defaultAppVersion = "0.1.1"
 
 func appVersion() string {
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
