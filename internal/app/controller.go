@@ -89,11 +89,11 @@ type App struct {
 	settingsClosedAt time.Time
 	stageWin         *mygo.Window
 	stageClosing     bool
-	tray         *mygo.Tray
-	host        *rdphost.Host
-	inputBridge *inputbridge.Server
-	ctrlBridge  *agentctrl.Server
-	mcpSrv      *mcpserver.Server
+	tray             *mygo.Tray
+	host             *rdphost.Host
+	inputBridge      *inputbridge.Server
+	ctrlBridge       *agentctrl.Server
+	mcpSrv           *mcpserver.Server
 
 	cfg         config.Config
 	configPath  string
@@ -135,6 +135,7 @@ type App struct {
 	mouseKeyStatus   string
 	agentConnected   bool
 	ctrlConnected    bool
+	agentRetry       agentRetryState
 	mcpActivity      mcpserver.ActivitySnapshot
 	mcpPortDraft     string
 	mcpTokenDraft    string
@@ -356,8 +357,9 @@ func (a *App) backgroundPoller() {
 		case <-a.stopBg:
 			return
 		case <-ticker.C:
-			ticks++
 			a.onMain(func() {
+				ticks++
+				a.ensureAgent(false)
 				interval := max(1, a.cfg.ProcessIntervalSec)
 				if a.cfg.ProcessAutoRefresh && ticks%interval == 0 {
 					// Refresh environment & processes when active or on process page.
@@ -667,21 +669,21 @@ func (a *App) startChildSession() {
 
 	a.busyOp = true
 	opts := rdphost.Options{
-		Title:             fmt.Sprintf("Kurumi 子会话 (%dx%d)", a.cfg.DesktopWidth, a.cfg.DesktopHeight),
-		DesktopWidth:      a.cfg.DesktopWidth,
-		DesktopHeight:     a.cfg.DesktopHeight,
-		ColorDepth:        a.cfg.ColorDepth,
-		SmartSizing:       a.cfg.SmartSizing,
-		AudioMode:         a.cfg.AudioMode,
+		Title:              fmt.Sprintf("Kurumi 子会话 (%dx%d)", a.cfg.DesktopWidth, a.cfg.DesktopHeight),
+		DesktopWidth:       a.cfg.DesktopWidth,
+		DesktopHeight:      a.cfg.DesktopHeight,
+		ColorDepth:         a.cfg.ColorDepth,
+		SmartSizing:        a.cfg.SmartSizing,
+		AudioMode:          a.cfg.AudioMode,
 		EnableHardwareMode: a.cfg.EnableHardwareMode,
-		RedirectClipboard: a.cfg.RedirectClipboard,
-		DisableWallpaper:  a.cfg.DisableWallpaper,
-		AlwaysOnTop:       a.cfg.AlwaysOnTop,
-		StartHidden:       a.cfg.StartHidden,
-		HideMode:          a.cfg.HideMode,
-		RDPRelativeMouse:  a.cfg.GameMouseEnabled && a.cfg.RDPRelativeMouse,
-		MouseSensitivity:  a.cfg.MouseSensitivity,
-		MouseLockShortcut: a.cfg.MouseLockShortcut,
+		RedirectClipboard:  a.cfg.RedirectClipboard,
+		DisableWallpaper:   a.cfg.DisableWallpaper,
+		AlwaysOnTop:        a.cfg.AlwaysOnTop,
+		StartHidden:        a.cfg.StartHidden,
+		HideMode:           a.cfg.HideMode,
+		RDPRelativeMouse:   a.cfg.GameMouseEnabled && a.cfg.RDPRelativeMouse,
+		MouseSensitivity:   a.cfg.MouseSensitivity,
+		MouseLockShortcut:  a.cfg.MouseLockShortcut,
 	}
 	a.addLog("INFO", fmt.Sprintf("正在启动自绘子会话窗口（%dx%d，音频：%s）...", opts.DesktopWidth, opts.DesktopHeight, a.cfg.AudioLabel()))
 

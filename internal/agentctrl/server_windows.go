@@ -28,6 +28,7 @@ var (
 	procCreateNamedPipeW    = modKernel32Ctrl.NewProc("CreateNamedPipeW")
 	procConnectNamedPipe    = modKernel32Ctrl.NewProc("ConnectNamedPipe")
 	procDisconnectNamedPipe = modKernel32Ctrl.NewProc("DisconnectNamedPipe")
+	procPeekNamedPipe       = modKernel32Ctrl.NewProc("PeekNamedPipe")
 	procCancelIoEx          = modKernel32Ctrl.NewProc("CancelIoEx")
 )
 
@@ -278,7 +279,6 @@ func (s *Server) acceptLoop() {
 			_ = windows.CloseHandle(s.pipe)
 		}
 		s.pipe = h
-		s.mu.Unlock()
 
 		select {
 		case <-s.disconnected:
@@ -286,11 +286,36 @@ func (s *Server) acceptLoop() {
 		}
 
 		s.setConnected(true)
+		s.mu.Unlock()
+		s.watchConnection(h)
+	}
+}
 
+// Peek without consuming RPC frames. Skip busy calls, which detect their own I/O errors.
+func (s *Server) watchConnection(h windows.Handle) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
 		select {
 		case <-s.doneCh:
 			return
 		case <-s.disconnected:
+			return
+		case <-ticker.C:
+			if !s.callMu.TryLock() {
+				continue
+			}
+			s.mu.Lock()
+			alive := true
+			if s.pipe == h {
+				ok, _, _ := procPeekNamedPipe.Call(uintptr(h), 0, 0, 0, 0, 0)
+				alive = ok != 0
+			}
+			s.mu.Unlock()
+			if !alive {
+				s.dropPipe(h)
+			}
+			s.callMu.Unlock()
 		}
 	}
 }

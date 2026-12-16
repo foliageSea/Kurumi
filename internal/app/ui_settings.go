@@ -412,6 +412,11 @@ func (a *App) viewSettingsMCP(c *ui.Context, t *ui.Theme, p palette) {
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Text(c, "子会话控制代理").FontSize(12).TextColor(t.TextMuted).Grow(1)
 			statusBadge(c, a.ctrlConnected, "已连接", "未连接", t)
+			if !a.ctrlConnected || !a.agentConnected {
+				if ui.Button(c.Key("smcp-reconnect"), "重新连接代理").Disabled(a.agentRetry.busy || !a.host.IsRunning()).Clicked() {
+					a.ensureAgent(true)
+				}
+			}
 			if a.mcpActivity.Running {
 				pauseLabel := "暂停 AI"
 				if a.mcpActivity.Paused {

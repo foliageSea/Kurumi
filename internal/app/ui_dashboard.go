@@ -55,7 +55,7 @@ func (a *App) viewLogoffCard(c *ui.Context, t *ui.Theme, p palette) {
 		ui.Row(c).FillWidth().Height(4).Radius(2).Background(p.cardInset).Children(func() {
 			ui.Box(c).Grow(pos)
 			ui.Box(c).Grow(0.3).Height(4).Radius(2).Background(t.Warning)
-			ui.Box(c).Grow(1-pos)
+			ui.Box(c).Grow(1 - pos)
 		})
 		ui.Row(c).FillWidth().Height(32).AlignItems(ui.Center).Children(func() {
 			msg := "正在等待 Windows 完成注销"
@@ -132,6 +132,13 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 					if a.env.HasActiveChildSession {
 						ui.Badge(c, fmt.Sprintf("Session #%d", a.env.ChildSessionID)).
 							Background(accentColor.Alpha(0.16)).TextColor(accentColor)
+					}
+					if a.hostSnap.State == rdphost.StateConnected && a.mcpActivity.Running {
+						if a.mcpActivity.Paused {
+							ui.Badge(c, "AI 控制已暂停").TextColor(t.Warning)
+						} else {
+							statusBadge(c, a.ctrlConnected, "AI 控制已就绪", "AI 代理未连接", t)
+						}
 					}
 					if a.agentConnected {
 						ui.Badge(c, "3D 代理在线").Background(t.Success.Alpha(0.15)).TextColor(t.Success)

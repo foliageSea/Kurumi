@@ -70,6 +70,14 @@ func main() {
 	}
 
 	if *inputAgent {
+		release, err := inputbridge.AcquireAgent()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if release == nil {
+			return
+		}
+		defer release()
 		// Launch the bidirectional control agent alongside the low-latency 3D mouse agent
 		// so a single child-session startup process powers both 3D gaming mouse and AI MCP control.
 		go func() {
