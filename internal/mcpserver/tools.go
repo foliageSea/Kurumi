@@ -114,13 +114,15 @@ func toolDefinitions() []toolDefinition {
 			Name:        "keyboard_type",
 			Description: "向子会话当前焦点输入框键入文本（基于 Unicode 注入，完整支持中文、英文与换行）。",
 			InputSchema: objSchema(map[string]any{
-				"text": map[string]any{"type": "string", "description": "要输入的文本内容"},
+				"expected_hwnd": map[string]any{"type": "integer", "minimum": 1, "description": "仅当前台窗口匹配时输入"},
+				"text":          map[string]any{"type": "string", "description": "要输入的文本内容"},
 			}, []string{"text"}),
 		},
 		{
 			Name:        "keyboard_hotkey",
 			Description: "向子会话发送组合快捷键（例如 [\"Ctrl\", \"C\"]、[\"Alt\", \"F4\"]、[\"Win\", \"R\"] 或 [\"Enter\"]）。",
 			InputSchema: objSchema(map[string]any{
+				"expected_hwnd": map[string]any{"type": "integer", "minimum": 1, "description": "仅当前台窗口匹配时输入"},
 				"keys": map[string]any{
 					"type":        "array",
 					"items":       map[string]any{"type": "string"},

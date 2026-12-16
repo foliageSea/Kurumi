@@ -91,8 +91,8 @@ func sendKeybdEvents(events []winKeybdInput) error {
 		uintptr(unsafe.Pointer(&events[0])),
 		unsafe.Sizeof(events[0]),
 	)
-	if sent == 0 {
-		return fmt.Errorf("SendInput(keyboard) 失败: %w", err)
+	if int(sent) != len(events) {
+		return fmt.Errorf("SendInput(keyboard) 仅提交 %d/%d 个事件，不要重复输入: %v", sent, len(events), err)
 	}
 	return nil
 }
@@ -241,8 +241,53 @@ func handleKeyboardType(p KeyboardTypeParams) error {
 	}
 	// Normalize CRLF to LF so we don't send double Enter presses.
 	text := strings.ReplaceAll(p.Text, "\r\n", "\n")
-	var evs []winKeybdInput
+	target := p.ExpectedHWND
+	if target == 0 {
+		target = foreground()
+	}
+	return typeBatches(text, func(batch []winKeybdInput) error {
+		if err := checkTarget(target); err != nil {
+			return err
+		}
+		if err := sendKeybdEvents(batch); err != nil {
+			return err
+		}
+		time.Sleep(12 * time.Millisecond)
+		return checkTarget(target)
+	})
+}
+
+func foreground() uint64 { h, _, _ := procGetForegroundWindow.Call(); return uint64(h) }
+func checkTarget(want uint64) error {
+	if got := foreground(); got == 0 || got != want {
+		return fmt.Errorf("FOCUS_CHANGED: 预期窗口 %d，实际 %d，停止输入", want, got)
+	}
+	return nil
+}
+
+// Flush only between runes, keeping surrogate pairs and key releases together.
+func typeBatches(text string, send func([]winKeybdInput) error) error {
+	evs := make([]winKeybdInput, 0, 64)
+	submitted, count := 0, 0
+	flush := func() error {
+		if len(evs) == 0 {
+			return nil
+		}
+		if err := send(evs); err != nil {
+			return fmt.Errorf("已完成 %d 字符，当前批次可能已提交，请先核对: %w", submitted, err)
+		}
+		submitted += count
+		count = 0
+		evs = evs[:0]
+		return nil
+	}
 	for _, r := range text {
+		if len(evs)+2*utf16.RuneLen(r) > cap(evs) {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		count++
 		switch r {
 		case '\n':
 			evs = append(evs,
@@ -263,18 +308,7 @@ func handleKeyboardType(p KeyboardTypeParams) error {
 			}
 		}
 	}
-	// Send in chunks so large pastes don't overwhelm Windows input queues.
-	const chunkSize = 64
-	for i := 0; i < len(evs); i += chunkSize {
-		end := min(len(evs), i+chunkSize)
-		if err := sendKeybdEvents(evs[i:end]); err != nil {
-			return err
-		}
-		if end < len(evs) {
-			time.Sleep(5 * time.Millisecond)
-		}
-	}
-	return nil
+	return flush()
 }
 
 type vkSpec struct {
@@ -383,6 +417,11 @@ func lookupVirtualKey(name string) (vkSpec, bool) {
 }
 
 func handleKeyboardHotkey(p KeyboardHotkeyParams) error {
+	if p.ExpectedHWND != 0 {
+		if err := checkTarget(p.ExpectedHWND); err != nil {
+			return err
+		}
+	}
 	if len(p.Keys) == 0 {
 		return fmt.Errorf("keys 不能为空")
 	}

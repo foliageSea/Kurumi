@@ -151,11 +151,13 @@ type MouseScrollParams struct {
 }
 
 type KeyboardTypeParams struct {
-	Text string `json:"text"`
+	ExpectedHWND uint64 `json:"expected_hwnd,omitempty"`
+	Text         string `json:"text"`
 }
 
 type KeyboardHotkeyParams struct {
-	Keys []string `json:"keys"`
+	ExpectedHWND uint64   `json:"expected_hwnd,omitempty"`
+	Keys         []string `json:"keys"`
 }
 
 type WindowInfo struct {
