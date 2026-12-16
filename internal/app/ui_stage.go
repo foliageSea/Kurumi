@@ -16,7 +16,7 @@ func (a *App) viewStageWindow(c *ui.Context) {
 	t, p := a.applyTheme(c)
 	width, _ := c.Size()
 
-	ui.Column(c).Fill().Background(ui.Hex("#0B0D14")).Children(func() {
+	ui.Column(c).Fill().Background(brandMidnight).Children(func() {
 		// 1. Custom 40px Stage Title Bar.
 		ui.Row(c).FillWidth().Height(stageTitleBarHeight).Background(p.chrome).AlignItems(ui.Center).Children(func() {
 			// Give the draggable status area only the space left after the controls.
@@ -49,7 +49,7 @@ func (a *App) viewStageWindow(c *ui.Context) {
 						shortcut = "Alt+G"
 					}
 					ui.Badge(c, fmt.Sprintf("3D 锁定 · %s 释放", shortcut)).
-						Background(t.Accent.Alpha(0.18)).TextColor(t.Accent)
+						Background(t.Accent.Alpha(0.18)).TextColor(p.accentInk)
 				} else if a.agentConnected {
 					ui.Badge(c, "3D 代理在线").Background(t.Success.Alpha(0.15)).TextColor(t.Success)
 				}
@@ -146,7 +146,7 @@ func (a *App) viewStageToolBtn(c *ui.Context, key string, ic *ui.SVG, label stri
 		btn.Label(label).Tooltip(label)
 	}
 	if active {
-		btn.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
+		btn.Background(t.Accent.Alpha(0.16)).TextColor(p.accentInk)
 	} else {
 		btn.TextColor(t.TextMuted)
 		if btn.Hovered() {

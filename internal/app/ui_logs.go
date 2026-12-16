@@ -82,7 +82,7 @@ func (a *App) viewLogs(c *ui.Context, t *ui.Theme, p palette) {
 					ui.Row(c.Key(i)).AlignItems(ui.Center).Gap(10).Padding(4, 6).Radius(6).Children(func() {
 						ui.Text(c, entry.Time).FontSize(11).TextColor(t.TextMuted).Width(58).SingleLine()
 
-						lvlColor := t.Accent
+						lvlColor := p.accentInk
 						switch entry.Level {
 						case "WARN":
 							lvlColor = t.Warning

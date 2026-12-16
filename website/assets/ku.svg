@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="32 18 192 220" fill="#f7f5ef">
+<path d="M128 19L221 68L128 117L35 68Z"/>
+<path transform="matrix(1 .53 0 1 33 79)" d="M0 0H28V41L58 0H90L52 50L90 110H56L28 63V110H0Z"/>
+<path transform="matrix(1 -.53 0 1 133 127)" d="M0 0H28V68C28 90 62 90 62 68V0H90V68C90 126 0 126 0 68Z"/>
+</svg>

@@ -81,7 +81,7 @@ func (a *App) viewSettingsNavItem(c *ui.Context, t *ui.Theme, p palette, id stri
 		Justify(ui.Start).AlignItems(ui.Center).Gap(8).Cursor(ui.CursorPointer)
 
 	if active {
-		btn.Background(t.Accent.Alpha(0.15)).TextColor(t.Accent)
+		btn.Background(t.Accent.Alpha(0.15)).TextColor(p.accentInk)
 	} else {
 		btn.TextColor(t.TextMuted)
 		if btn.Hovered() {
@@ -172,7 +172,7 @@ func (a *App) viewSettingsMouse(c *ui.Context, t *ui.Theme, p palette) {
 		ui.Column(c).Gap(8).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, "鼠标灵敏度").FontSize(12).Bold().Grow(1)
-				ui.Textf(c, "%.2fx", a.cfg.MouseSensitivity).FontSize(12).Bold().TextColor(t.Accent)
+				ui.Textf(c, "%.2fx", a.cfg.MouseSensitivity).FontSize(12).Bold().TextColor(p.accentInk)
 				if a.cfg.MouseSensitivity != 1.0 {
 					resetBtn := ui.ButtonBase(c.Key("sm-sens-reset")).
 						Padding(2, 7).Radius(5).Background(p.cardInset).Border(1, p.border).Cursor(ui.CursorPointer)
@@ -222,7 +222,7 @@ func (a *App) viewSettingsMouse(c *ui.Context, t *ui.Theme, p palette) {
 						Background(p.cardInset).Border(1, p.border).
 						Disabled(!a.cfg.GameMouseEnabled || !a.cfg.EnableGlobalHotkeys).Cursor(ui.CursorPointer)
 					if a.cfg.MouseLockShortcut == pr {
-						btn.Background(t.Accent.Alpha(0.14)).Border(1, t.Accent.Alpha(0.4)).TextColor(t.Accent)
+						btn.Background(t.Accent.Alpha(0.14)).Border(1, t.Accent.Alpha(0.4)).TextColor(p.accentInk)
 					} else {
 						btn.TextColor(t.TextMuted)
 						if btn.Hovered() {
@@ -344,7 +344,7 @@ func (a *App) viewSettingsHotkeys(c *ui.Context, t *ui.Theme, p palette) {
 						Background(p.cardInset).Border(1, p.border).
 						Disabled(!a.cfg.EnableGlobalHotkeys).Cursor(ui.CursorPointer)
 					if a.cfg.BossKeyShortcut == pr {
-						btn.Background(t.Accent.Alpha(0.14)).Border(1, t.Accent.Alpha(0.4)).TextColor(t.Accent)
+						btn.Background(t.Accent.Alpha(0.14)).Border(1, t.Accent.Alpha(0.4)).TextColor(p.accentInk)
 					} else {
 						btn.TextColor(t.TextMuted)
 						if btn.Hovered() {
@@ -599,7 +599,7 @@ func (a *App) viewSettingsAbout(c *ui.Context, t *ui.Theme, p palette) {
 			ui.Column(c).Grow(1).Gap(3).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Text(c, "Kurumi").FontSize(15).Bold().SingleLine()
-					ui.Badge(c, appVersionLabel()).Background(t.Accent.Alpha(0.15)).TextColor(t.Accent)
+					ui.Badge(c, appVersionLabel()).Background(p.gold.Alpha(0.12)).TextColor(p.gold)
 				})
 				ui.Text(c, "Windows 子会话后台运行管理器").
 					FontSize(12).TextColor(t.TextMuted).SingleLine()

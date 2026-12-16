@@ -22,9 +22,18 @@ var brandIcon = func() *ui.Bitmap {
 	return icon
 }()
 
-var brandAccent = ui.Hex("#5B6CFF")
+// Kurumi brand colors.
+var (
+	brandCrimson  = ui.Hex("#D11B41")
+	brandFlare    = ui.Hex("#FF4967")
+	brandMidnight = ui.Hex("#100E12")
+	brandIvory    = ui.Hex("#F8F3ED")
+	brandGold     = ui.Hex("#E6BC70")
+)
 
 type palette struct {
+	accentInk ui.Color // Text on tinted backgrounds, not on solid primary buttons.
+	gold      ui.Color
 	canvas    ui.Color
 	chrome    ui.Color
 	card      ui.Color
@@ -38,30 +47,47 @@ type palette struct {
 func makePalette(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
-			canvas:    ui.Hex("#0F1117"),
-			chrome:    ui.Hex("#141720"),
-			card:      ui.Hex("#171B26"),
-			cardHover: ui.Hex("#1D2230"),
-			cardInset: ui.Hex("#12151E"),
-			border:    ui.Hex("#252B3B"),
-			pillBg:    ui.Hex("#1D2232"),
+			canvas:    brandMidnight,
+			accentInk: ui.Hex("#FF879B"),
+			gold:      brandGold,
+			chrome:    ui.Hex("#19161B"),
+			card:      ui.Hex("#201C22"),
+			cardHover: ui.Hex("#2B242B"),
+			cardInset: ui.Hex("#19161B"),
+			border:    ui.Hex("#3B333C"),
+			pillBg:    ui.Hex("#30282F"),
 			closeRed:  ui.Hex("#E81123"),
 		}
 	}
 	return palette{
-		canvas:    ui.Hex("#F4F6FB"),
+		canvas:    ui.Hex("#F7F4F3"),
+		accentInk: ui.Hex("#A00F2F"),
+		gold:      ui.Hex("#805719"),
 		chrome:    ui.Hex("#FFFFFF"),
 		card:      ui.Hex("#FFFFFF"),
-		cardHover: ui.Hex("#F8F9FD"),
-		cardInset: ui.Hex("#F0F2F8"),
-		border:    ui.Hex("#E2E6F0"),
-		pillBg:    ui.Hex("#EEF1F8"),
+		cardHover: ui.Hex("#FCF9F7"),
+		cardInset: ui.Hex("#F4EFED"),
+		border:    ui.Hex("#E9DFDD"),
+		pillBg:    ui.Hex("#F3ECEA"),
 		closeRed:  ui.Hex("#E81123"),
 	}
 }
 
 func (a *App) applyTheme(c *ui.Context) (*ui.Theme, palette) {
-	t := *c.Theme().WithAccent(brandAccent)
+	base := c.Theme()
+	accent := brandCrimson
+	if base.Dark {
+		accent = brandFlare
+	}
+	t := *base.WithAccent(accent)
+	if t.Dark {
+		t.Text = brandIvory
+		t.AccentText = brandMidnight
+		t.AccentPressed = ui.Hex("#F23B5C")
+	} else {
+		t.Text = brandMidnight
+		t.AccentText = ui.Hex("#FFFFFF")
+	}
 	t.Radius = 9
 	t.InactiveAccent = t.Accent
 	p := makePalette(&t)
@@ -148,7 +174,7 @@ func (a *App) viewMainTitleBar(c *ui.Context, t *ui.Theme, p palette) {
 				Padding(6, 10).Margin(0, 6, 0, 0).Radius(7).
 				AlignItems(ui.Center).Gap(6).Cursor(ui.CursorPointer)
 			if a.settingsWin != nil {
-				settingsBtn.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
+				settingsBtn.Background(t.Accent.Alpha(0.16)).TextColor(p.accentInk)
 			} else if settingsBtn.Hovered() {
 				settingsBtn.Background(p.pillBg)
 			}
@@ -213,7 +239,7 @@ func (a *App) viewNavTab(c *ui.Context, t *ui.Theme, p palette, id string, ic *u
 			fg := t.TextMuted
 			if active {
 				bg = t.Accent.Alpha(0.16)
-				fg = t.Accent
+				fg = p.accentInk
 			}
 			ui.Box(c).Padding(1, 5).Radius(99).Background(bg).Children(func() {
 				ui.Textf(c, "%d", count).FontSize(10).Bold().TextColor(fg).SingleLine()
@@ -260,7 +286,7 @@ func (a *App) viewTitleStatusDot(c *ui.Context, t *ui.Theme, p palette) {
 			label = "运行中"
 			bg = t.Success.Alpha(0.14)
 		} else {
-			dotColor = t.Accent
+			dotColor = p.accentInk
 			label = "后台保活"
 			bg = t.Accent.Alpha(0.16)
 		}

@@ -5,10 +5,10 @@
 <h1 align="center">Kurumi</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.2-24292f" alt="版本 0.1.2">
+  <img src="https://img.shields.io/badge/version-0.1.2-D11B41" alt="版本 0.1.2">
   <a href="#快速开始"><img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="平台：Windows"></a>
   <a href="#构建与测试"><img src="https://img.shields.io/badge/Go-1.27.3-007D9C?logo=go&amp;logoColor=white" alt="Go 1.27.3"></a>
-  <a href="#接入-ai-agent"><img src="https://img.shields.io/badge/MCP-supported-7057B8" alt="支持 MCP"></a>
+  <a href="#接入-ai-agent"><img src="https://img.shields.io/badge/MCP-supported-805719" alt="支持 MCP"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-238636" alt="MIT 许可证"></a>
 </p>
 
@@ -16,12 +16,17 @@ Kurumi 是一个 Windows 子会话管理器。你可以在独立桌面中运行�
 
 Kurumi 使用 Windows 自带的子会话和 RDP ActiveX 组件，不需要安装虚拟机。**独立桌面不是安全沙箱**：子会话中的程序仍可能访问当前用户的文件和其他系统资源。
 
-[软件截图](#软件截图) · [快速开始](#快速开始) · [会话管理](#会话管理) · [输入代理](#输入代理) · [接入 AI Agent](#接入-ai-agent) · [常见问题](#常见问题) · [构建与测试](#构建与测试)
+[官网](https://foliagesea.github.io/Kurumi/) · [官网源码](website/) · [软件截图](#软件截图) · [快速开始](#快速开始) · [会话管理](#会话管理) · [输入代理](#输入代理) · [接入 AI Agent](#接入-ai-agent) · [常见问题](#常见问题) · [构建与测试](#构建与测试)
 
 ## 软件截图
 
 <p align="center">
-  <a href="docs/ui.png"><img src="docs/ui.png" width="900" alt="Kurumi 控制台：子会话待机状态、快速配置和运行环境检查"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="website/ui-dark.png">
+    <img src="website/ui.png" width="900" alt="Kurumi 控制台：子会话待机状态、快速配置和运行环境检查">
+  </picture>
+  <br>
+  <a href="website/ui-dark.png">深色原图</a> · <a href="website/ui.png">浅色原图</a>
 </p>
 
 ## 快速开始

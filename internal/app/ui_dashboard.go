@@ -79,8 +79,9 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 
 	heroTitle := "子会话待机"
 	accentColor := t.TextMuted
-	gradFrom := ui.Hex("#3B4258")
-	gradTo := ui.Hex("#262C3D")
+	gradFrom := ui.Hex("#493842")
+	gradTo := brandMidnight
+	monitorColor := ui.Hex("#FFFFFF")
 
 	switch a.hostSnap.State {
 	case rdphost.StateConnected:
@@ -91,9 +92,9 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 			gradTo = ui.Hex("#15803D")
 		} else {
 			heroTitle = "子会话后台保活"
-			accentColor = t.Accent
-			gradFrom = ui.Hex("#7484FF")
-			gradTo = ui.Hex("#4B59E8")
+			accentColor = p.accentInk
+			gradFrom = brandCrimson
+			gradTo = ui.Hex("#850E2F")
 		}
 	case rdphost.StateStarting, rdphost.StateConnecting:
 		heroTitle = "正在连接子会话"
@@ -111,6 +112,8 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 			accentColor = t.Warning
 			gradFrom = ui.Hex("#F59E0B")
 			gradTo = ui.Hex("#B45309")
+		} else {
+			monitorColor = brandGold
 		}
 	}
 
@@ -122,7 +125,7 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 				Gradient(gradFrom, gradTo, 135).
 				Shadow(0, 4, 14, 0, accentColor.Alpha(0.28)).
 				Center().Children(func() {
-				ui.Icon(c, iconMonitor).FontSize(23).TextColor(ui.Hex("#FFFFFF"))
+				ui.Icon(c, iconMonitor).FontSize(23).TextColor(monitorColor)
 			})
 
 			// Title + full non-shrinking telemetry chips.
@@ -144,7 +147,7 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 						ui.Badge(c, "3D 代理在线").Background(t.Success.Alpha(0.15)).TextColor(t.Success)
 					}
 					if a.hostSnap.MouseLocked {
-						ui.Badge(c, "视角已锁定").Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
+						ui.Badge(c, "视角已锁定").Background(t.Accent.Alpha(0.16)).TextColor(p.accentInk)
 					}
 				})
 
@@ -198,7 +201,7 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 					if a.cfg.GameMouseEnabled {
 						lockBtn := ui.Button(c.Key("btn-mouselock"), "").Padding(7, 12).Radius(8)
 						if a.hostSnap.MouseLocked {
-							lockBtn.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
+							lockBtn.Background(t.Accent.Alpha(0.16)).TextColor(p.accentInk)
 						}
 						if lockBtn.Children(func() {
 							ui.Icon(c, iconMouse)
@@ -210,7 +213,7 @@ func (a *App) viewStageHeroCard(c *ui.Context, t *ui.Theme, p palette) {
 
 					pinBtn := ui.Button(c.Key("btn-pin"), "").Padding(7, 12).Radius(8)
 					if a.cfg.AlwaysOnTop {
-						pinBtn.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
+						pinBtn.Background(t.Accent.Alpha(0.16)).TextColor(p.accentInk)
 					}
 					if pinBtn.Children(func() {
 						ui.Icon(c, iconPin)
@@ -260,7 +263,7 @@ func (a *App) viewQuickConfigCard(c *ui.Context, t *ui.Theme, p palette) {
 				moreBtn.Background(p.pillBg)
 			}
 			if moreBtn.Children(func() {
-				ui.Text(c, "更多设置").FontSize(11).TextColor(t.Accent).SingleLine()
+				ui.Text(c, "更多设置").FontSize(11).TextColor(p.accentInk).SingleLine()
 			}).Clicked() {
 				a.openSettings(settingsTabSession)
 			}
