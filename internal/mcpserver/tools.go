@@ -220,6 +220,14 @@ func decodeArgs(raw json.RawMessage, dst any) error {
 }
 
 func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawMessage) callToolResult {
+	res := s.runTool(ctx, name, rawArgs)
+	if res.IsError && len(res.Content) > 0 {
+		res.StructuredContent = classifyFailure(name, res.Content[0].Text)
+	}
+	return res
+}
+
+func (s *Server) runTool(ctx context.Context, name string, rawArgs json.RawMessage) callToolResult {
 	if s.backend == nil {
 		return errorToolResult("Kurumi MCP 后端未初始化")
 	}

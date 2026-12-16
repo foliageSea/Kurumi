@@ -95,3 +95,28 @@ func TestP1WindowFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestP1FailureContract(t *testing.T) {
+	s := New("test", &mockBackend{})
+	for _, tc := range []struct {
+		tool, raw, code string
+		retry           bool
+	}{
+		{"process_kill", `{}`, "PERMISSION_DENIED", false}, {"window_wait", `{"pid":123,"timeout_ms":5}`, "TIMEOUT", true}, {"screen_capture", `{"quality":101}`, "INVALID_ARGUMENT", false},
+	} {
+		r := s.executeTool(context.Background(), tc.tool, json.RawMessage(tc.raw))
+		e := r.StructuredContent
+		if !r.IsError || e == nil || e.Code != tc.code || e.Message != r.Content[0].Text || e.Retryable != tc.retry {
+			t.Fatal(tc, r, e)
+		}
+		raw, _ := json.Marshal(r)
+		if !strings.Contains(string(raw), `"structuredContent"`) {
+			t.Fatal(string(raw))
+		}
+	}
+	for _, msg := range []string{"TIMEOUT: url_submitted=true", "已完成 2 字符: FOCUS_CHANGED: 预期窗口", "context deadline exceeded"} {
+		if e := classifyFailure("keyboard_type", msg); e.Retryable || e.Code == "TOOL_ERROR" {
+			t.Fatal(e)
+		}
+	}
+}

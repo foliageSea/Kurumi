@@ -90,8 +90,9 @@ type contentItem struct {
 }
 
 type callToolResult struct {
-	Content []contentItem `json:"content"`
-	IsError bool          `json:"isError,omitempty"`
+	StructuredContent *toolFailure  `json:"structuredContent,omitempty"`
+	Content           []contentItem `json:"content"`
+	IsError           bool          `json:"isError,omitempty"`
 }
 
 // --- Backend bridge interface implemented by internal/app ---

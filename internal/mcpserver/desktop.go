@@ -119,7 +119,7 @@ type desktopParams struct {
 func (s *Server) desktopAction(ctx context.Context, name string, raw json.RawMessage) callToolResult {
 	var p desktopParams
 	if err := decodeArgs(raw, &p); err != nil {
-		return errorToolResult(err.Error())
+		return errorToolResult("参数错误: " + err.Error())
 	}
 	if p.Timeout == 0 {
 		p.Timeout = 10000
