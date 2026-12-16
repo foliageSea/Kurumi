@@ -138,7 +138,7 @@ func toolDefinitions() []toolDefinition {
 		{
 			Name:        "window_list",
 			Description: "枚举子会话内所有可见窗口的句柄（hwnd）、标题、类名、PID、位置尺寸及焦点状态。",
-			InputSchema: objSchema(nil, nil),
+			InputSchema: objSchema(map[string]any{"main_only": map[string]any{"type": "boolean", "description": "仅显示应用主窗口，排除系统窗口和弹窗，默认 false"}, "include_system": map[string]any{"type": "boolean", "description": "包含桌面、任务栏和输入体验等系统窗口，默认 true"}}, nil),
 		},
 		{
 			Name:        "window_focus",
@@ -372,11 +372,28 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		return jsonTextResult(map[string]any{"ok": true, "keys": p.Keys})
 
 	case "window_list":
-		var res agentctrl.WindowListResult
-		if err := s.backend.CallAgent(ctx, agentctrl.MethodWindowList, nil, &res); err != nil {
+		var p struct {
+			MainOnly      bool  `json:"main_only"`
+			IncludeSystem *bool `json:"include_system"`
+		}
+		if err := decodeArgs(rawArgs, &p); err != nil {
+			return errorToolResult("参数错误: " + err.Error())
+		}
+		wins, err := s.windows(ctx)
+		if err != nil {
 			return errorToolResult(err.Error())
 		}
-		return jsonTextResult(res)
+		out := make([]agentctrl.WindowInfo, 0, len(wins))
+		for _, w := range wins {
+			if (p.MainOnly || p.IncludeSystem != nil && !*p.IncludeSystem) && systemWindow(w) {
+				continue
+			}
+			if p.MainOnly && (w.Popup || !mainCandidate(w) || w.ClassName == "#32770") {
+				continue
+			}
+			out = append(out, w)
+		}
+		return jsonTextResult(agentctrl.WindowListResult{Windows: out})
 
 	case "window_focus":
 		var p agentctrl.WindowFocusParams

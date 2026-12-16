@@ -199,6 +199,18 @@ func browserPath(choice string) (string, string, error) {
 	return "", "", fmt.Errorf("未找到指定浏览器，请安装 Chrome 或 Edge")
 }
 
+func systemWindow(w agentctrl.WindowInfo) bool {
+	switch strings.ToLower(w.ClassName) {
+	case "progman", "workerw", "shell_traywnd", "shell_secondarytraywnd":
+		return true
+	}
+	switch strings.ToLower(w.Exe) {
+	case "textinputhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe":
+		return true
+	}
+	return false
+}
+
 // Browser navigation must never type into a transient UI surface.
 func mainCandidate(w agentctrl.WindowInfo) bool {
 	if w.OwnerHWND != 0 || w.ToolWindow {

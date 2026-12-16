@@ -83,3 +83,15 @@ func TestP1Permissions(t *testing.T) {
 		}
 	}
 }
+
+func TestP1WindowFilters(t *testing.T) {
+	b := &desktopMock{wins: []agentctrl.WindowInfo{{HWND: 1, Exe: "explorer.exe", ClassName: "CabinetWClass"}, {HWND: 2, ClassName: "Progman"}, {HWND: 3, Exe: "TextInputHost.exe"}, {HWND: 4, OwnerHWND: 1}, {HWND: 5, Popup: true}}}
+	s := New("test", b)
+	for raw, n := range map[string]int{`{}`: 5, `{"main_only":true}`: 1, `{"include_system":false}`: 3, `{"include_system":true}`: 5} {
+		r := s.executeTool(context.Background(), "window_list", json.RawMessage(raw))
+		var out agentctrl.WindowListResult
+		if json.Unmarshal([]byte(r.Content[0].Text), &out) != nil || len(out.Windows) != n || out.Windows[0].HWND != 1 {
+			t.Fatal(raw, r)
+		}
+	}
+}
