@@ -245,7 +245,19 @@ func handleKeyboardType(p KeyboardTypeParams) error {
 	if target == 0 {
 		target = foreground()
 	}
-	return typeBatches(text, func(batch []winKeybdInput) error {
+	// Keep the serial agent pipe occupied during the grace period. This is
+	// not a receipt from the target application.
+	ms := 150
+	if len([]rune(text)) > 256 {
+		ms = 1000
+	}
+	if p.SettleMS != nil {
+		ms = *p.SettleMS
+	}
+	if ms < 0 || ms > 5000 {
+		return fmt.Errorf("settle_ms 必须在 0-5000 之间")
+	}
+	err := typeBatches(text, func(batch []winKeybdInput) error {
 		if err := checkTarget(target); err != nil {
 			return err
 		}
@@ -255,6 +267,11 @@ func handleKeyboardType(p KeyboardTypeParams) error {
 		time.Sleep(12 * time.Millisecond)
 		return checkTarget(target)
 	})
+	if err != nil {
+		return err
+	}
+	time.Sleep(time.Duration(ms) * time.Millisecond)
+	return checkTarget(target)
 }
 
 func foreground() uint64 { h, _, _ := procGetForegroundWindow.Call(); return uint64(h) }

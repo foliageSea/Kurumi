@@ -67,3 +67,15 @@ func TestDesktopActions(t *testing.T) {
 		t.Fatal("typed after loss of focus")
 	}
 }
+
+func TestP0Submission(t *testing.T) {
+	s := New("test", &desktopMock{})
+	r := s.executeTool(context.Background(), "keyboard_type", json.RawMessage(`{"text":"您好","settle_ms":0}`))
+	var data map[string]any
+	if r.IsError || json.Unmarshal([]byte(r.Content[0].Text), &data) != nil || data["verified"] != false || data["status"] != "submitted" {
+		t.Fatal(r)
+	}
+	if !s.executeTool(context.Background(), "keyboard_type", json.RawMessage(`{"text":"x","settle_ms":5001}`)).IsError {
+		t.Fatal("invalid settle accepted")
+	}
+}

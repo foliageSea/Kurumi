@@ -112,9 +112,10 @@ func toolDefinitions() []toolDefinition {
 		},
 		{
 			Name:        "keyboard_type",
-			Description: "向子会话当前焦点输入框键入文本（基于 Unicode 注入，完整支持中文、英文与换行）。",
+			Description: "向子会话当前焦点输入框键入文本。成功仅表示已提交，未验证应用内容；保存前请回读。",
 			InputSchema: objSchema(map[string]any{
 				"expected_hwnd": map[string]any{"type": "integer", "minimum": 1, "description": "仅当前台窗口匹配时输入"},
+				"settle_ms":     map[string]any{"type": "integer", "minimum": 0, "maximum": 5000, "description": "提交后等待毫秒数，默认 150，超过 256 字符默认 1000；等待不代表内容已验证"},
 				"text":          map[string]any{"type": "string", "description": "要输入的文本内容"},
 			}, []string{"text"}),
 		},
@@ -350,10 +351,13 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		if err := decodeArgs(rawArgs, &p); err != nil {
 			return errorToolResult("参数错误: " + err.Error())
 		}
+		if p.SettleMS != nil && (*p.SettleMS < 0 || *p.SettleMS > 5000) {
+			return errorToolResult("settle_ms 必须在 0-5000 之间")
+		}
 		if err := s.backend.CallAgent(ctx, agentctrl.MethodKeyboardType, p, nil); err != nil {
 			return errorToolResult(err.Error())
 		}
-		return jsonTextResult(map[string]any{"ok": true, "length": len([]rune(p.Text))})
+		return jsonTextResult(map[string]any{"ok": true, "status": "submitted", "verified": false, "length": len([]rune(p.Text))})
 
 	case "keyboard_hotkey":
 		var p agentctrl.KeyboardHotkeyParams

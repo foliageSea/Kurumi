@@ -151,6 +151,7 @@ type MouseScrollParams struct {
 }
 
 type KeyboardTypeParams struct {
+	SettleMS     *int   `json:"settle_ms,omitempty"`
 	ExpectedHWND uint64 `json:"expected_hwnd,omitempty"`
 	Text         string `json:"text"`
 }
