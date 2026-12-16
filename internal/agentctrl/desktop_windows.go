@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -141,7 +142,13 @@ func handleWindowFocus(p WindowFocusParams) error {
 		procShowWindow.Call(hwnd, swRestore)
 	}
 	procSetForegroundWindow.Call(hwnd)
-	return nil
+	for i := 0; i < 20; i++ {
+		if foreground() == p.HWND {
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return fmt.Errorf("FOCUS_NOT_ACQUIRED: 请求窗口 %d，实际前台 %d", p.HWND, foreground())
 }
 
 func handleClipboardGet() (*ClipboardResult, error) {

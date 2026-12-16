@@ -384,7 +384,22 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		if err := s.backend.CallAgent(ctx, agentctrl.MethodWindowFocus, p, nil); err != nil {
 			return errorToolResult(err.Error())
 		}
-		return jsonTextResult(map[string]any{"ok": true, "hwnd": p.HWND})
+		// Also verify older agents which only acknowledge the request.
+		wins, err := s.windows(ctx)
+		if err != nil {
+			return errorToolResult(err.Error())
+		}
+		var actual uint64
+		for _, w := range wins {
+			if w.Focused && !w.Minimized {
+				actual = w.HWND
+				break
+			}
+		}
+		if actual == 0 || actual != p.HWND {
+			return errorToolResult(fmt.Sprintf("FOCUS_NOT_ACQUIRED: 请求窗口 %d，实际前台 %d", p.HWND, actual))
+		}
+		return jsonTextResult(map[string]any{"ok": true, "hwnd": p.HWND, "focused_hwnd": actual, "focused": true, "verified": true})
 
 	case "clipboard_get":
 		var res agentctrl.ClipboardResult

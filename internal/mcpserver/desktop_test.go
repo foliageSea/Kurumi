@@ -79,3 +79,15 @@ func TestP0Submission(t *testing.T) {
 		t.Fatal("invalid settle accepted")
 	}
 }
+
+func TestP0Focus(t *testing.T) {
+	b := &desktopMock{wins: []agentctrl.WindowInfo{{HWND: 42}}}
+	s := New("test", b)
+	for _, focused := range []bool{false, true} {
+		b.wins[0].Focused = focused
+		r := s.executeTool(context.Background(), "window_focus", json.RawMessage(`{"hwnd":42}`))
+		if r.IsError == focused {
+			t.Fatal(r)
+		}
+	}
+}
