@@ -240,8 +240,20 @@ func TestStageEmbeddedWindowTitleBar(t *testing.T) {
 
 	tt.SetDark(true)
 	tt.Frame()
-	tt.SetSize(640, 420)
-	tt.Frame()
+	a.hostSnap.ScalePct = 44
+	a.mcpActivity.Paused = true
+	for _, width := range []int{710, 640, 760, 820, 920, 1280} {
+		tt.SetSize(width, 420)
+		tt.Frame()
+		var right float32
+		for _, label := range []string{"最小化", "最大化", "转入后台"} {
+			r, ok := tt.Find(label)
+			if !ok || r.W < 42 || r.X < right || r.X+r.W > float32(width) {
+				t.Fatalf("width %d: %s missing, clipped or overlapping: %+v", width, label, r)
+			}
+			right = r.X + r.W
+		}
+	}
 }
 
 func TestIgnoreMainCaptionClickAfterSettingsClose(t *testing.T) {

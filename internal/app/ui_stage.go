@@ -14,12 +14,13 @@ const stageTitleBarHeight = 40
 
 func (a *App) viewStageWindow(c *ui.Context) {
 	t, p := a.applyTheme(c)
+	width, _ := c.Size()
 
 	ui.Column(c).Fill().Background(ui.Hex("#0B0D14")).Children(func() {
 		// 1. Custom 40px Stage Title Bar.
 		ui.Row(c).FillWidth().Height(stageTitleBarHeight).Background(p.chrome).AlignItems(ui.Center).Children(func() {
-			// Left draggable status + session chips.
-			ui.Row(c).Padding(0, 10, 0, 12).FillHeight().AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
+			// Give the draggable status area only the space left after the controls.
+			ui.Row(c).Width(0).Grow(1).Clip().Padding(0, 10, 0, 12).FillHeight().AlignItems(ui.Center).Gap(8).DragWindow().Children(func() {
 				ui.Image(c, brandIcon).Size(22, 22)
 				dotColor := t.Warning
 				switch a.hostSnap.State {
@@ -31,14 +32,16 @@ func (a *App) viewStageWindow(c *ui.Context) {
 				ui.Box(c).Size(8, 8).Radius(4).Background(dotColor)
 				ui.Text(c, "Kurumi 子会话").FontSize(12).Bold().SingleLine()
 
-				if a.env.HasActiveChildSession {
+				if width >= 920 && a.env.HasActiveChildSession {
 					telemetryChip(c, p, t, fmt.Sprintf("Session #%d", a.env.ChildSessionID))
 				}
-				resLabel := fmt.Sprintf("%d × %d", a.cfg.DesktopWidth, a.cfg.DesktopHeight)
-				if a.hostSnap.ScalePct > 0 && a.hostSnap.ScalePct != 100 {
-					resLabel = fmt.Sprintf("%s · %d%%", resLabel, a.hostSnap.ScalePct)
+				if width >= 820 {
+					resLabel := fmt.Sprintf("%d × %d", a.cfg.DesktopWidth, a.cfg.DesktopHeight)
+					if a.hostSnap.ScalePct > 0 && a.hostSnap.ScalePct != 100 {
+						resLabel = fmt.Sprintf("%s · %d%%", resLabel, a.hostSnap.ScalePct)
+					}
+					telemetryChip(c, p, t, resLabel)
 				}
-				telemetryChip(c, p, t, resLabel)
 
 				if a.hostSnap.MouseLocked {
 					shortcut := a.cfg.MouseLockShortcut
@@ -52,11 +55,8 @@ func (a *App) viewStageWindow(c *ui.Context) {
 				}
 			})
 
-			// Flexible center drag spacer.
-			ui.Box(c).Grow(1).FillHeight().DragWindow()
-
 			// Right quick stage controls + native-feel window caption buttons.
-			ui.Row(c).FillHeight().AlignItems(ui.Center).Gap(2).Children(func() {
+			ui.Row(c).Shrink(0).FillHeight().AlignItems(ui.Center).Gap(2).Children(func() {
 				if a.mcpActivity.Running {
 					aiLabel := "AI MCP"
 					aiIcon := iconBot
@@ -139,9 +139,14 @@ func (a *App) viewStageWindow(c *ui.Context) {
 }
 
 func (a *App) viewStageToolBtn(c *ui.Context, key string, ic *ui.SVG, label string, active bool, t *ui.Theme, p palette, onClick func()) {
+	width, _ := c.Size()
 	btn := ui.ButtonBase(c.Key(key)).
 		Padding(5, 8).Radius(6).
 		AlignItems(ui.Center).Gap(5).Cursor(ui.CursorPointer)
+	showLabel := width >= 760
+	if !showLabel {
+		btn.Label(label).Tooltip(label)
+	}
 	if active {
 		btn.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
 	} else {
@@ -152,7 +157,9 @@ func (a *App) viewStageToolBtn(c *ui.Context, key string, ic *ui.SVG, label stri
 	}
 	if btn.Children(func() {
 		ui.Icon(c, ic).FontSize(12)
-		ui.Text(c, label).FontSize(11).SingleLine()
+		if showLabel {
+			ui.Text(c, label).FontSize(11).SingleLine()
+		}
 	}).Clicked() {
 		onClick()
 	}
