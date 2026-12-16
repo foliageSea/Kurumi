@@ -9,7 +9,7 @@
   <a href="#快速开始"><img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="平台：Windows"></a>
   <a href="#构建与测试"><img src="https://img.shields.io/badge/Go-1.27.3-007D9C?logo=go&amp;logoColor=white" alt="Go 1.27.3"></a>
   <a href="#接入-ai-agent"><img src="https://img.shields.io/badge/MCP-supported-7057B8" alt="支持 MCP"></a>
-  <img src="https://img.shields.io/badge/license-MIT-238636" alt="MIT 许可证">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-238636" alt="MIT 许可证"></a>
 </p>
 
 Kurumi 是一个 Windows 子会话管理器。你可以在独立桌面中运行游戏、脚本或桌面应用，把窗口隐藏到后台，也可以通过本地 MCP 服务让 AI Agent 接着操作已经打开的窗口。
