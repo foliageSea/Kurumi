@@ -586,8 +586,6 @@ func (a *App) viewSettingsAppearance(c *ui.Context, t *ui.Theme, p palette) {
 }
 
 func (a *App) viewSettingsAbout(c *ui.Context, t *ui.Theme, p palette) {
-	ver := appVersion()
-
 	ui.Text(c, "关于").FontSize(16).Bold()
 
 	card(c, p, func() {
@@ -596,7 +594,7 @@ func (a *App) viewSettingsAbout(c *ui.Context, t *ui.Theme, p palette) {
 			ui.Column(c).Grow(1).Gap(3).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Text(c, "Kurumi").FontSize(15).Bold().SingleLine()
-					ui.Badge(c, "v"+ver).Background(t.Accent.Alpha(0.15)).TextColor(t.Accent)
+					ui.Badge(c, appVersionLabel()).Background(t.Accent.Alpha(0.15)).TextColor(t.Accent)
 				})
 				ui.Text(c, "Windows 子会话后台运行管理器").
 					FontSize(12).TextColor(t.TextMuted).SingleLine()
@@ -605,7 +603,7 @@ func (a *App) viewSettingsAbout(c *ui.Context, t *ui.Theme, p palette) {
 
 		ui.Divider(c)
 
-		a.aboutInfoRow(c, t, "版本", "v"+ver)
+		a.aboutInfoRow(c, t, "版本", appVersionLabel())
 		a.aboutInfoRow(c, t, "协议", appLicense+" License")
 		a.aboutInfoRow(c, t, "版权", appCopyright)
 		a.aboutLinkRow(c, t, "仓库", appRepoURL, appRepoURL)

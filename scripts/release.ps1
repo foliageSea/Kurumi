@@ -99,8 +99,6 @@ try {
 
     $mygoPath = Join-Path $repoRoot 'mygo.json'
     $readmePath = Join-Path $repoRoot 'README.md'
-    $controllerPath = Join-Path $repoRoot 'internal/app/controller.go'
-    $mcpServerPath = Join-Path $repoRoot 'internal/mcpserver/server.go'
 
     $badgeVersion = $cleanVersion -replace '-', '--'
 
@@ -116,18 +114,6 @@ try {
         -Pattern 'https://img\.shields\.io/badge/version-[^"]+-24292f" alt="版本 [^"]+"' `
         -Replacement "https://img.shields.io/badge/version-$badgeVersion-24292f`" alt=`"版本 $cleanVersion`"" `
         -Label 'README.md version badge'
-
-    Update-FileRegex `
-        -Path $controllerPath `
-        -Pattern 'var defaultAppVersion = "[^"]+"' `
-        -Replacement "var defaultAppVersion = `"$cleanVersion`"" `
-        -Label 'controller.go defaultAppVersion'
-
-    Update-FileRegex `
-        -Path $mcpServerPath `
-        -Pattern 'appVersion = "[^"]+"' `
-        -Replacement "appVersion = `"$cleanVersion`"" `
-        -Label 'mcpserver/server.go fallback version'
 
     if (-not $SkipTest) {
         if ($DryRun) {
@@ -149,9 +135,7 @@ try {
 
     $versionFiles = @(
         'mygo.json',
-        'README.md',
-        'internal/app/controller.go',
-        'internal/mcpserver/server.go'
+        'README.md'
     )
 
     if ($DryRun) {

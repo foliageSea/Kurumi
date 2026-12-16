@@ -38,7 +38,7 @@ type Server struct {
 // New creates a stopped MCP Server bound to the given Kurumi backend.
 func New(appVersion string, backend Backend) *Server {
 	if strings.TrimSpace(appVersion) == "" {
-		appVersion = "0.1.1"
+		appVersion = "dev"
 	}
 	return &Server{
 		version: appVersion,

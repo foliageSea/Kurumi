@@ -50,14 +50,23 @@ const (
 	settingsCloseCaptionGuard = 250 * time.Millisecond
 )
 
-// defaultAppVersion matches mygo.json and can also be overridden at build time via -ldflags.
-var defaultAppVersion = "0.1.1"
+// defaultAppVersion is the fallback version for unbundled dev builds.
+// Release builds inject the actual version via `mygo build -version` (or -ldflags).
+var defaultAppVersion = "dev"
 
 func appVersion() string {
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
 		return v
 	}
 	return defaultAppVersion
+}
+
+func appVersionLabel() string {
+	v := appVersion()
+	if v == "dev" || strings.HasPrefix(v, "v") || strings.HasPrefix(v, "V") {
+		return v
+	}
+	return "v" + v
 }
 
 type logEntry struct {

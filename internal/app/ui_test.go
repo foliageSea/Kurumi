@@ -218,7 +218,7 @@ func TestSettingsSubWindowAllTabs(t *testing.T) {
 	if err := tt.Click("关于"); err != nil {
 		t.Fatalf("click about tab failed: %v", err)
 	}
-	if a.settingsTab != settingsTabAbout || !tt.HasText("v"+appVersion()) || !tt.HasText(appCopyright) || !tt.HasText(appRepoURL) {
+	if a.settingsTab != settingsTabAbout || !tt.HasText(appVersionLabel()) || !tt.HasText(appCopyright) || !tt.HasText(appRepoURL) {
 		t.Fatalf("about tab did not render expected project/version info; texts=%v", tt.Texts())
 	}
 
