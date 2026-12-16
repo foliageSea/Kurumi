@@ -5,7 +5,7 @@
 <h1 align="center">Kurumi</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.1-24292f" alt="版本 0.1.1">
+  <img src="https://img.shields.io/badge/version-0.1.2-24292f" alt="版本 0.1.2">
   <a href="#快速开始"><img src="https://img.shields.io/badge/platform-Windows-0078D4" alt="平台：Windows"></a>
   <a href="#构建与测试"><img src="https://img.shields.io/badge/Go-1.27.3-007D9C?logo=go&amp;logoColor=white" alt="Go 1.27.3"></a>
   <a href="#接入-ai-agent"><img src="https://img.shields.io/badge/MCP-supported-7057B8" alt="支持 MCP"></a>
