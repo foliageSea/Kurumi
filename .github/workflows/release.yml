@@ -1,0 +1,128 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（如 0.1.0 或 v0.1.0，留空则读取 mygo.json）'
+        required: false
+        type: string
+      draft:
+        description: '创建为 Draft Release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build Windows Release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GOFLAGS: -tags=mygo_nowebview
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Resolve version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:EVENT_NAME -eq "push") {
+            $tag = $env:REF_NAME.Trim()
+            $version = $tag.TrimStart('v')
+          } else {
+            $inputVersion = "$env:INPUT_VERSION".Trim()
+            if ([string]::IsNullOrWhiteSpace($inputVersion)) {
+              $mygo = Get-Content -Raw -Path mygo.json | ConvertFrom-Json
+              $version = "$($mygo.version)".Trim().TrimStart('v')
+            } else {
+              $version = $inputVersion.TrimStart('v')
+            }
+            $tag = "v$version"
+          }
+
+          if ([string]::IsNullOrWhiteSpace($version)) {
+            throw "Failed to resolve release version."
+          }
+
+          $isPrerelease = if ($version -match '-') { 'true' } else { 'false' }
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release tag=$tag version=$version prerelease=$isPrerelease"
+
+      - name: Run tests
+        run: go test ./... -count=1
+
+      - name: Build Windows portable and installer
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          go tool mygo build -platform windows/amd64 -version "$env:VERSION" -o build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $outDir = "build/windows-amd64"
+          $portableSrc = Join-Path $outDir "Kurumi.exe"
+          $installerSrc = Join-Path $outDir "kurumi-setup-$env:VERSION-amd64.exe"
+
+          if (-not (Test-Path $portableSrc)) {
+            throw "Portable executable not found: $portableSrc"
+          }
+          if (-not (Test-Path $installerSrc)) {
+            throw "Windows installer not found: $installerSrc"
+          }
+
+          $releaseDir = "release"
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+
+          $portableDst = Join-Path $releaseDir "kurumi-$env:VERSION-windows-amd64.exe"
+          $installerDst = Join-Path $releaseDir "kurumi-setup-$env:VERSION-windows-amd64.exe"
+
+          Copy-Item -Path $portableSrc -Destination $portableDst -Force
+          Copy-Item -Path $installerSrc -Destination $installerDst -Force
+
+          $hashes = Get-ChildItem -Path $releaseDir -File | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          [System.IO.File]::WriteAllLines((Join-Path (Resolve-Path $releaseDir) "SHA256SUMS.txt"), $hashes)
+
+          Get-ChildItem -Path $releaseDir | Format-Table Name, Length -AutoSize
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Kurumi ${{ steps.meta.outputs.tag }}
+          draft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/kurumi-${{ steps.meta.outputs.version }}-windows-amd64.exe
+            release/kurumi-setup-${{ steps.meta.outputs.version }}-windows-amd64.exe
+            release/SHA256SUMS.txt
