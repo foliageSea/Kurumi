@@ -159,6 +159,7 @@ type KeyboardHotkeyParams struct {
 }
 
 type WindowInfo struct {
+	Exe       string `json:"exe,omitempty"`
 	HWND      uint64 `json:"hwnd"`
 	Title     string `json:"title"`
 	ClassName string `json:"class_name"`

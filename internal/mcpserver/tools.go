@@ -10,7 +10,7 @@ import (
 )
 
 func toolDefinitions() []toolDefinition {
-	return []toolDefinition{
+	defs := []toolDefinition{
 		{
 			Name:        "session_status",
 			Description: "任务开始时先调用，获取 Windows 子会话运行状态、分辨率、Session ID、控制代理连接状态与 AI 控制暂停状态。",
@@ -154,7 +154,7 @@ func toolDefinitions() []toolDefinition {
 		},
 		{
 			Name:        "app_launch",
-			Description: "先用 window_list 检查并优先复用已有窗口。需要新实例时，在子会话桌面内启动指定程序或可执行文件（需在 Kurumi 设置中开启「允许 AI 启动应用」授权）。",
+			Description: "仅创建进程，返回 PID 不代表窗口已出现。图形应用优先 app_open，网址用 browser_open。需允许 AI 启动应用。",
 			InputSchema: objSchema(map[string]any{
 				"path":     map[string]any{"type": "string", "description": "程序路径或命令名（如 notepad.exe）"},
 				"args":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "可选启动参数"},
@@ -162,6 +162,7 @@ func toolDefinitions() []toolDefinition {
 			}, []string{"path"}),
 		},
 	}
+	return append(defs, desktopTools()...)
 }
 
 func objSchema(props map[string]any, required []string) map[string]any {
@@ -180,7 +181,7 @@ func objSchema(props map[string]any, required []string) map[string]any {
 
 func isReadOnlyTool(name string) bool {
 	switch name {
-	case "session_status", "process_list", "screen_capture", "window_list", "clipboard_get":
+	case "session_status", "process_list", "screen_capture", "window_list", "clipboard_get", "desktop_inspect", "window_wait":
 		return true
 	default:
 		return false
@@ -291,7 +292,7 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		}
 		return jsonTextResult(map[string]any{"ok": true, "pid": p.PID, "tree": p.Tree})
 
-	case "screen_capture":
+	case "screen_capture", "desktop_inspect":
 		var p agentctrl.ScreenCaptureParams
 		if err := decodeArgs(rawArgs, &p); err != nil {
 			return errorToolResult("参数错误: " + err.Error())
@@ -300,26 +301,7 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		if err := s.backend.CallAgent(ctx, agentctrl.MethodScreenCapture, p, &res); err != nil {
 			return errorToolResult(err.Error())
 		}
-		metaBytes, _ := json.Marshal(map[string]any{
-			"image_width":   res.Width,
-			"image_height":  res.Height,
-			"screen_width":  res.ScreenWidth,
-			"screen_height": res.ScreenHeight,
-			"format":        res.Format,
-		})
-		return callToolResult{
-			Content: []contentItem{
-				{
-					Type:     "image",
-					Data:     res.DataBase64,
-					MimeType: res.MimeType,
-				},
-				{
-					Type: "text",
-					Text: string(metaBytes),
-				},
-			},
-		}
+		return s.screenResult(ctx, res, name == "desktop_inspect")
 
 	case "mouse_move":
 		var p agentctrl.MouseMoveParams
@@ -415,6 +397,8 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		}
 		return jsonTextResult(map[string]any{"ok": true})
 
+	case "window_wait", "app_open", "browser_open", "browser_navigate":
+		return s.desktopAction(ctx, name, rawArgs)
 	case "app_launch":
 		if !s.backend.AllowAppLaunch() {
 			return errorToolResult("权限受限：未在 Kurumi 设置 → AI MCP 中启用「允许 AI 启动应用」")
@@ -430,7 +414,7 @@ func (s *Server) executeTool(ctx context.Context, name string, rawArgs json.RawM
 		if err := s.backend.CallAgent(ctx, agentctrl.MethodAppLaunch, p, &res); err != nil {
 			return errorToolResult(err.Error())
 		}
-		return jsonTextResult(res)
+		return jsonTextResult(map[string]any{"pid": res.PID, "window_verified": false})
 
 	default:
 		return errorToolResult(fmt.Sprintf("未知 MCP 工具: %s", name))

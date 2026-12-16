@@ -5,7 +5,9 @@ package agentctrl
 import (
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -50,59 +52,80 @@ type winRect struct {
 	Left, Top, Right, Bottom int32
 }
 
-func handleWindowList() (*WindowListResult, error) {
-	fg, _, _ := procGetForegroundWindow.Call()
-	var list []WindowInfo
-
-	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
-		vis, _, _ := procIsWindowVisible.Call(hwnd)
-		if vis == 0 {
-			return 1
-		}
-		titleLen, _, _ := procGetWindowTextLengthW.Call(hwnd)
-		if titleLen == 0 {
-			return 1
-		}
-		titleBuf := make([]uint16, titleLen+1)
-		procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&titleBuf[0])), uintptr(len(titleBuf)))
-		title := strings.TrimSpace(windows.UTF16ToString(titleBuf))
-		if title == "" {
-			return 1
-		}
-
-		classBuf := make([]uint16, 256)
-		procGetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&classBuf[0])), uintptr(len(classBuf)))
-		className := windows.UTF16ToString(classBuf)
-
-		var r winRect
-		procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
-		w := int(r.Right - r.Left)
-		h := int(r.Bottom - r.Top)
-		if w <= 0 && h <= 0 {
-			return 1
-		}
-
-		var pid uint32
-		procGetWindowThreadProcID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-		iconic, _, _ := procIsIconic.Call(hwnd)
-
-		list = append(list, WindowInfo{
-			HWND:      uint64(hwnd),
-			Title:     title,
-			ClassName: className,
-			PID:       pid,
-			X:         int(r.Left),
-			Y:         int(r.Top),
-			Width:     w,
-			Height:    h,
-			Minimized: iconic != 0,
-			Focused:   hwnd == fg,
-		})
+// Windows callbacks are never freed by Go. Reuse one for all synchronous enumerations.
+var enumMu sync.Mutex
+var enumList []WindowInfo
+var enumFG uintptr
+var enumCallback = syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
+	vis, _, _ := procIsWindowVisible.Call(hwnd)
+	if vis == 0 {
 		return 1
-	})
+	}
+	titleLen, _, _ := procGetWindowTextLengthW.Call(hwnd)
+	if titleLen == 0 {
+		return 1
+	}
+	titleBuf := make([]uint16, titleLen+1)
+	procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&titleBuf[0])), uintptr(len(titleBuf)))
+	title := strings.TrimSpace(windows.UTF16ToString(titleBuf))
+	if title == "" {
+		return 1
+	}
 
-	procEnumWindows.Call(cb, 0)
+	classBuf := make([]uint16, 256)
+	procGetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&classBuf[0])), uintptr(len(classBuf)))
+	className := windows.UTF16ToString(classBuf)
+
+	var r winRect
+	procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&r)))
+	w := int(r.Right - r.Left)
+	h := int(r.Bottom - r.Top)
+	if w <= 0 && h <= 0 {
+		return 1
+	}
+
+	var pid uint32
+	procGetWindowThreadProcID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	iconic, _, _ := procIsIconic.Call(hwnd)
+
+	enumList = append(enumList, WindowInfo{
+		Exe:       processExe(pid),
+		HWND:      uint64(hwnd),
+		Title:     title,
+		ClassName: className,
+		PID:       pid,
+		X:         int(r.Left),
+		Y:         int(r.Top),
+		Width:     w,
+		Height:    h,
+		Minimized: iconic != 0,
+		Focused:   hwnd == enumFG,
+	})
+	return 1
+})
+
+func handleWindowList() (*WindowListResult, error) {
+	enumMu.Lock()
+	defer enumMu.Unlock()
+	enumFG, _, _ = procGetForegroundWindow.Call()
+	procEnumWindows.Call(enumCallback, 0)
+	list := enumList
+	enumList = nil
 	return &WindowListResult{Windows: list}, nil
+}
+
+func processExe(pid uint32) string {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(h)
+	var buf [1024]uint16
+	n := uint32(len(buf))
+	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil {
+		return ""
+	}
+	return filepath.Base(windows.UTF16ToString(buf[:n]))
 }
 
 func handleWindowFocus(p WindowFocusParams) error {

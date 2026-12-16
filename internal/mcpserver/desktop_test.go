@@ -1,0 +1,69 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+	"kurumi/internal/agentctrl"
+	"strings"
+	"testing"
+)
+
+type desktopMock struct {
+	mockBackend
+	wins      []agentctrl.WindowInfo
+	calls     []string
+	loseFocus bool
+}
+
+func (m *desktopMock) CallAgent(ctx context.Context, method string, p, out any) error {
+	m.calls = append(m.calls, method)
+	if method == agentctrl.MethodWindowList {
+		out.(*agentctrl.WindowListResult).Windows = m.wins
+	}
+	if method == agentctrl.MethodKeyboardKey && m.loseFocus {
+		m.wins[0].Focused = false
+	}
+	return m.mockBackend.CallAgent(ctx, method, p, out)
+}
+
+func TestDesktopActions(t *testing.T) {
+	m := &desktopMock{wins: []agentctrl.WindowInfo{{HWND: 12, PID: 76, Title: "Bilibili", Exe: "chrome.exe", ClassName: "Chrome_WidgetWin_1", Focused: true}}}
+	s := New("test", m)
+	call := func(name, args string) callToolResult {
+		return s.executeTool(context.Background(), name, json.RawMessage(args))
+	}
+	for _, name := range []string{"browser_open", "browser_navigate", "app_open"} {
+		if !call(name, `{"url":"https://www.bilibili.com/","path":"chrome"}`).IsError {
+			t.Fatal(name)
+		}
+	}
+	if len(m.calls) != 0 {
+		t.Fatal("unauthorized agent call")
+	}
+	m.allowLaunch = true
+	s.SetPaused(true)
+	if !call("browser_open", `{}`).IsError {
+		t.Fatal("pause bypass")
+	}
+	if r := call("desktop_inspect", `{}`); r.IsError || len(r.Content) != 2 || !strings.Contains(r.Content[1].Text, `"focused_hwnd":12`) {
+		t.Fatal(r)
+	}
+	if call("window_wait", `{"title":"BILI","pid":76}`).IsError || !call("window_wait", `{"pid":77,"timeout_ms":5}`).IsError {
+		t.Fatal("window matching")
+	}
+	s.SetPaused(false)
+	if call("app_open", `{"path":"chrome"}`).IsError {
+		t.Fatal("reuse")
+	}
+	if !call("browser_navigate", `{"url":"javascript:alert(1)"}`).IsError {
+		t.Fatal("invalid URL")
+	}
+	if call("browser_open", `{"url":"https://www.bilibili.com/"}`).IsError || strings.Contains(strings.Join(m.calls, ","), "app_launch") {
+		t.Fatal(m.calls)
+	}
+	m.calls = nil
+	m.loseFocus = true
+	if !call("browser_navigate", `{"url":"https://www.bilibili.com/"}`).IsError || strings.Contains(strings.Join(m.calls, ","), "keyboard_type") {
+		t.Fatal("typed after loss of focus")
+	}
+}

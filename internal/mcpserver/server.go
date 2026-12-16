@@ -18,8 +18,9 @@ import (
 
 // Server exposes Kurumi child-session controls as a local Streamable HTTP MCP server.
 type Server struct {
-	version string
-	backend Backend
+	desktopMu sync.Mutex
+	version   string
+	backend   Backend
 
 	mu         sync.RWMutex
 	httpSrv    *http.Server
@@ -318,7 +319,7 @@ func (s *Server) dispatchRPC(ctx context.Context, req rpcRequest, w http.Respons
 					Name:    "Kurumi",
 					Version: s.version,
 				},
-				Instructions: "Kurumi 控制隔离的 Windows 子会话虚拟桌面。每次任务先调用 session_status。running=true 时复用当前子会话，不要为新任务重启；仅在 running=false 时调用 session_start。通过 session_status 确认 control_agent_online=true 后再操作桌面。先用 window_list 查找并复用已有窗口，避免重复启动应用。使用 screen_capture 观察画面并用 mouse_*/keyboard_* 交互（坐标均基于 screen_width x screen_height 原始像素）。任务结束后保持会话运行，仅在用户明确要求断开或注销时调用 session_stop。",
+				Instructions: "Kurumi 控制隔离的 Windows 子会话虚拟桌面。每次任务先调用 session_status。running=true 时复用当前子会话，不要为新任务重启；仅在 running=false 时调用 session_start。通过 session_status 确认 control_agent_online=true 后再操作桌面。打开网址优先 browser_open(url)，在已有标签跳转用 browser_navigate(url)，无需先查进程。启动图形应用用 app_open，等待窗口用 window_wait，不要反复轮询。用 desktop_inspect 同时查看截图和窗口，或 window_list 仅查窗口。窗口出现不等于网页加载完成。使用 screen_capture 观察画面并用 mouse_*/keyboard_* 交互（坐标均基于 screen_width x screen_height 原始像素）。任务结束后保持会话运行，仅在用户明确要求断开或注销时调用 session_stop。",
 			},
 		}, true
 
