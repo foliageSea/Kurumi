@@ -322,7 +322,12 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		}
 		_, reused = old[target.HWND]
 	}
-	if !target.Focused || target.Minimized {
+	if browser && (!target.Focused || target.Minimized) {
+		target, err = s.focusBrowser(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+	} else if !target.Focused || target.Minimized {
 		if err := s.mutate(ctx, agentctrl.MethodWindowFocus, agentctrl.WindowFocusParams{HWND: target.HWND}, nil); err != nil {
 			return nil, err
 		}
@@ -353,6 +358,21 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		}
 		target = matched
 	}
+	// Startup UI (e.g. a translation bubble) may take focus after the title matches.
+	if browser && (launched || p.WaitTitle != "") {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(150 * time.Millisecond):
+		}
+		target, err = s.verifyBrowserFocus(ctx, target)
+		if err != nil {
+			return nil, err
+		}
+		if p.WaitTitle != "" && !(windowFilter{Title: p.WaitTitle}).matches(target) {
+			return nil, fmt.Errorf("浏览器标题已变化，请检查页面，不要重复导航")
+		}
+	}
 	result := map[string]any{"window": target, "reused": reused, "window_verified": true, "launched": launched}
 	if launched {
 		result["content_verified"] = false
@@ -369,6 +389,68 @@ func (s *Server) openDesktop(ctx context.Context, name string, p desktopParams) 
 		result["page_verified"] = false
 	}
 	return result, nil
+}
+
+func (s *Server) verifyBrowserFocus(ctx context.Context, target agentctrl.WindowInfo) (agentctrl.WindowInfo, error) {
+	wins, err := s.windows(ctx)
+	if err != nil {
+		return target, err
+	}
+	for _, w := range wins {
+		if sameBrowserWindow(w, target) {
+			if w.Focused && !w.Minimized {
+				return w, nil
+			}
+			return s.focusBrowser(ctx, w)
+		}
+	}
+	return target, fmt.Errorf("HWND_NOT_FOUND: 浏览器主窗口 %d 已关闭或发生变化", target.HWND)
+}
+
+func sameBrowserWindow(w, target agentctrl.WindowInfo) bool {
+	return w.HWND == target.HWND && w.PID == target.PID && strings.EqualFold(w.Exe, target.Exe) && mainCandidate(w)
+}
+
+// Chrome can publish its main HWND before it accepts foreground requests.
+// Retry only focus, never the launch or URL submission.
+func (s *Server) focusBrowser(ctx context.Context, target agentctrl.WindowInfo) (agentctrl.WindowInfo, error) {
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return target, err
+		}
+		err := s.mutate(ctx, agentctrl.MethodWindowFocus, agentctrl.WindowFocusParams{HWND: target.HWND}, nil)
+		if err != nil && !strings.HasPrefix(err.Error(), "FOCUS_NOT_ACQUIRED:") {
+			return target, err
+		}
+		if err != nil && attempt < 2 {
+			select {
+			case <-ctx.Done():
+				return target, ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * 100 * time.Millisecond):
+			}
+		}
+		wins, err := s.windows(ctx)
+		if err != nil {
+			return target, err
+		}
+		found := false
+		for _, w := range wins {
+			if !sameBrowserWindow(w, target) {
+				continue
+			}
+			found = true
+			if w.Focused && !w.Minimized {
+				return w, nil
+			}
+			break
+		}
+		if !found {
+			return target, fmt.Errorf("HWND_NOT_FOUND: 浏览器主窗口 %d 已关闭或发生变化", target.HWND)
+		}
+		if attempt == 2 {
+			return target, fmt.Errorf("FOCUS_NOT_ACQUIRED: 请求窗口 %d，实际前台 %d，请检查已有窗口，不要重复启动", target.HWND, activeWindow(wins).HWND)
+		}
+	}
 }
 
 func (s *Server) navigate(ctx context.Context, w agentctrl.WindowInfo, key, address string) error {

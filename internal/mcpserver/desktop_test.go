@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"kurumi/internal/agentctrl"
 	"strings"
 	"testing"
@@ -166,5 +167,71 @@ func TestP0Reuse(t *testing.T) {
 	w.Focused = false
 	if p.launchMatch(w, old, 42) {
 		t.Fatal("background update")
+	}
+}
+
+type focusRetryMock struct {
+	desktopMock
+	attempts int
+	mode     string
+}
+
+func (b *focusRetryMock) CallAgent(ctx context.Context, method string, p, out any) error {
+	if method == agentctrl.MethodWindowFocus {
+		b.attempts++
+		if b.mode == "offline" {
+			return errors.New("offline")
+		}
+		if b.attempts == 1 || b.mode == "denied" {
+			if b.mode == "replacement" {
+				b.wins[0].PID++
+			}
+			if b.mode == "late" {
+				b.wins[0].Focused = true
+			}
+			return errors.New("FOCUS_NOT_ACQUIRED: test")
+		}
+		b.wins[0].Focused = true
+	}
+	return b.desktopMock.CallAgent(ctx, method, p, out)
+}
+
+func TestBrowserFocusRetry(t *testing.T) {
+	for _, tc := range []struct {
+		mode  string
+		calls int
+		want  string
+	}{{"retry", 2, ""}, {"late", 1, ""}, {"denied", 3, "FOCUS_NOT_ACQUIRED"}, {"replacement", 1, "HWND_NOT_FOUND"}, {"offline", 1, "offline"}, {"cancel", 0, "context canceled"}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			w := agentctrl.WindowInfo{HWND: 12, PID: 76, Exe: "chrome.exe", ClassName: "Chrome_WidgetWin_1"}
+			b := &focusRetryMock{mode: tc.mode}
+			b.allowLaunch = true
+			b.wins = []agentctrl.WindowInfo{w}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.mode == "cancel" {
+				cancel()
+			}
+			got, err := New("test", b).focusBrowser(ctx, w)
+			if b.attempts != tc.calls || (tc.want == "" && (err != nil || !got.Focused)) || (tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want))) {
+				t.Fatal(got, err, b.attempts)
+			}
+			for _, method := range b.calls {
+				if method != agentctrl.MethodWindowList && method != agentctrl.MethodWindowFocus {
+					t.Fatal(method)
+				}
+			}
+		})
+	}
+}
+func TestBrowserFocusAfterTitle(t *testing.T) {
+	w := agentctrl.WindowInfo{HWND: 17, PID: 76, Exe: "chrome.exe", ClassName: "Chrome_WidgetWin_1", Title: "Example Domain"}
+	b := &focusRetryMock{mode: "late"}
+	b.allowLaunch = true
+	b.wins = []agentctrl.WindowInfo{w}
+	w.Focused = true
+	got, err := New("test", b).verifyBrowserFocus(context.Background(), w)
+	if err != nil || !got.Focused || b.attempts != 1 {
+		t.Fatal(got, err, b.attempts)
 	}
 }
