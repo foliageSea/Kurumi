@@ -18,6 +18,9 @@ func TestLoadSaveRoundTrip(t *testing.T) {
 	if def.DesktopWidth != 1280 || def.DesktopHeight != 720 {
 		t.Fatalf("unexpected default resolution: %dx%d", def.DesktopWidth, def.DesktopHeight)
 	}
+	if def.LeanStartup || def.LeanStartupItems != "" {
+		t.Fatal("lean startup must be disabled and empty by default")
+	}
 
 	// Modify and save.
 	def.DesktopWidth = 1920
@@ -25,6 +28,8 @@ func TestLoadSaveRoundTrip(t *testing.T) {
 	def.AudioMode = AudioLocal
 	def.HideMode = HideModeStandard
 	def.AlwaysOnTop = true
+	def.LeanStartup = true
+	def.LeanStartupItems = "Run/Example\nStartupFolder/Example.lnk"
 	def.BossKeyShortcut = "CmdOrCtrl+Alt+B"
 	def.MCPEnabled = true
 	def.MCPPort = 19123
@@ -59,7 +64,7 @@ func TestLoadSaveRoundTrip(t *testing.T) {
 		t.Fatalf("mcp settings mismatch: %+v", loaded)
 	}
 	if loaded != def {
-		t.Fatal("history preferences did not round-trip")
+		t.Fatal("preferences did not round-trip")
 	}
 }
 

@@ -120,6 +120,10 @@ type App struct {
 	logoffSID     uint32
 	logoffStarted time.Time
 	sessionEpoch  uint64 // invalidate in-flight environment and process snapshots on stop
+	leanStartup   *childsession.LeanStartup
+	leanDeadline  time.Time
+	leanItems     []childsession.StartupItem
+	leanListErr   error
 
 	// Process monitor state.
 	procs             []childsession.ProcessInfo
@@ -280,6 +284,7 @@ func Run() error {
 			a.stageWin.Destroy()
 			a.stageWin = nil
 		}
+		a.finishLeanStartup()
 		if a.mcpSrv != nil {
 			_ = a.mcpSrv.Stop()
 		}
@@ -341,6 +346,7 @@ func (a *App) onReady() {
 	})
 
 	a.addLog("INFO", "Kurumi 已启动（纯 Go + MyGo Native UI）")
+	a.recoverLeanStartup()
 	if a.historyErr != "" {
 		a.addLog("WARN", "操作记录已降级为仅内存："+a.historyErr)
 	}
@@ -375,6 +381,7 @@ func (a *App) backgroundPoller() {
 		case <-ticker.C:
 			a.onMain(func() {
 				ticks++
+				a.pollLeanStartup(time.Now())
 				a.ensureAgent(false)
 				interval := max(1, a.cfg.ProcessIntervalSec)
 				if a.cfg.ProcessAutoRefresh && ticks%interval == 0 {
@@ -453,6 +460,9 @@ func (a *App) openSettings(tab string) {
 	a.mouseKeyDraft = a.cfg.MouseLockShortcut
 	a.mcpPortDraft = fmt.Sprintf("%d", a.cfg.MCPPort)
 	a.mcpTokenDraft = a.cfg.MCPAuthToken
+	if a.cfg.LeanStartup {
+		a.refreshLeanItems()
+	}
 
 	if a.settingsWin != nil {
 		a.settingsWin.Show()
@@ -772,18 +782,21 @@ func (a *App) startChildSession() {
 	sw.OnClosed(func() {
 		if a.stageWin == sw {
 			a.stageWin = nil
-		}
-		if a.host.IsRunning() {
-			a.host.DetachEmbedded()
+			if a.host.IsRunning() {
+				a.host.DetachEmbedded()
+			}
+			a.finishLeanStartup()
 		}
 		a.invalidate()
 	})
 	a.stageWin = sw
 
 	hwnd := sw.NativeHandle()
+	a.beginLeanStartup()
 	err := a.host.AttachToParent(hwnd, stageTitleBarHeight, opts)
 	a.busyOp = false
 	if err != nil {
+		a.finishLeanStartup()
 		a.addLog("ERROR", fmt.Sprintf("启动子会话失败: %v", err))
 		a.queueToast("启动子会话失败", err.Error(), "error")
 		a.closeStageWindow()
@@ -811,6 +824,7 @@ func (a *App) stopChildSession(forceLogoff bool) {
 	if a.host.IsRunning() {
 		a.host.DetachEmbedded()
 	}
+	a.finishLeanStartup()
 	a.closeStageWindow()
 	a.invalidate()
 

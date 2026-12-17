@@ -73,6 +73,8 @@ type Config struct {
 	EnableHardwareMode bool      `json:"enable_hardware_mode"`
 	RedirectClipboard  bool      `json:"redirect_clipboard"`
 	DisableWallpaper   bool      `json:"disable_wallpaper"`
+	LeanStartup        bool      `json:"lean_startup"`
+	LeanStartupItems   string    `json:"lean_startup_items"` // newline-separated StartupItem IDs
 
 	// Child session window behavior.
 	AlwaysOnTop        bool     `json:"always_on_top"`

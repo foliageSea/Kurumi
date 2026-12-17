@@ -144,6 +144,7 @@ func (a *App) viewSettingsSession(c *ui.Context, t *ui.Theme, p palette) {
 		a.settingsSwitchRow(c, "s-start-hide", "启动后直接后台隐身", &a.cfg.StartHidden)
 		a.settingsSwitchRow(c, "s-auto-reg", "自动维护防冻结注册表", &a.cfg.AutoFixRegistry)
 	})
+	a.viewLeanStartup(c, t, p)
 }
 
 func (a *App) viewSettingsMouse(c *ui.Context, t *ui.Theme, p palette) {
