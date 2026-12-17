@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -30,6 +31,12 @@ func TestLoadSaveRoundTrip(t *testing.T) {
 	def.MCPAuthToken = "secret-token"
 	def.MCPAllowProcessKill = true
 	def.MCPAllowAppLaunch = true
+	def.HistoryEnabled = false
+	def.HistoryScreenshots = true
+	def.HistoryDays = 0
+	def.HistoryMaxRows = 500000
+	def.HistoryImageDays = 1
+	def.HistoryImageMB = 5120
 
 	if err := SaveTo(path, def); err != nil {
 		t.Fatalf("SaveTo failed: %v", err)
@@ -50,6 +57,34 @@ func TestLoadSaveRoundTrip(t *testing.T) {
 	}
 	if !loaded.MCPEnabled || loaded.MCPPort != 19123 || loaded.MCPAuthToken != "secret-token" || !loaded.MCPAllowProcessKill || !loaded.MCPAllowAppLaunch {
 		t.Fatalf("mcp settings mismatch: %+v", loaded)
+	}
+	if loaded != def {
+		t.Fatal("history preferences did not round-trip")
+	}
+}
+
+func TestLegacyHistoryDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"mcp_port":19010}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadFrom(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MCPPort != 19010 || !c.HistoryEnabled || c.HistoryScreenshots || c.HistoryDays != 30 || c.HistoryMaxRows != 50000 || c.HistoryImageDays != 7 || c.HistoryImageMB != 512 {
+		t.Fatal("missing history fields should enable metadata only with default retention")
+	}
+}
+
+func TestHistoryLimits(t *testing.T) {
+	for _, bounds := range [][4]int{{-1, 999, 0, 127}, {91, 500001, 31, 5121}} {
+		c := Default()
+		c.HistoryDays, c.HistoryMaxRows, c.HistoryImageDays, c.HistoryImageMB = bounds[0], bounds[1], bounds[2], bounds[3]
+		c.Normalize()
+		if c != Default() {
+			t.Errorf("invalid limits not reset: %v", bounds)
+		}
 	}
 }
 

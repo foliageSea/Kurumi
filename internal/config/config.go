@@ -89,11 +89,11 @@ type Config struct {
 	ProcessIntervalSec int  `json:"process_interval_sec"`
 
 	// 3D relative mouse lock (gaming mouse) settings.
-	GameMouseEnabled     bool    `json:"game_mouse_enabled"`
-	RDPRelativeMouse     bool    `json:"rdp_relative_mouse"`
-	MouseSensitivity     float64 `json:"mouse_sensitivity"`
-	MouseLockShortcut    string  `json:"mouse_lock_shortcut"`
-	AutoStartInputAgent  bool    `json:"auto_start_input_agent"`
+	GameMouseEnabled    bool    `json:"game_mouse_enabled"`
+	RDPRelativeMouse    bool    `json:"rdp_relative_mouse"`
+	MouseSensitivity    float64 `json:"mouse_sensitivity"`
+	MouseLockShortcut   string  `json:"mouse_lock_shortcut"`
+	AutoStartInputAgent bool    `json:"auto_start_input_agent"`
 
 	// Tray & global hotkeys.
 	MinimizeToTrayOnClose bool      `json:"minimize_to_tray_on_close"`
@@ -108,6 +108,14 @@ type Config struct {
 	MCPAuthToken        string `json:"mcp_auth_token"`
 	MCPAllowProcessKill bool   `json:"mcp_allow_process_kill"`
 	MCPAllowAppLaunch   bool   `json:"mcp_allow_app_launch"`
+
+	// Local operation history. A zero age limit keeps records until the row cap.
+	HistoryEnabled     bool `json:"history_enabled"`
+	HistoryScreenshots bool `json:"history_screenshots"`
+	HistoryDays        int  `json:"history_days"`
+	HistoryMaxRows     int  `json:"history_max_rows"`
+	HistoryImageDays   int  `json:"history_image_days"`
+	HistoryImageMB     int  `json:"history_image_mb"`
 }
 
 // Default returns sensible defaults tailored for running background games & scripts.
@@ -146,6 +154,12 @@ func Default() Config {
 		MCPAuthToken:          "",
 		MCPAllowProcessKill:   false,
 		MCPAllowAppLaunch:     false,
+		HistoryEnabled:        true,
+		HistoryScreenshots:    false,
+		HistoryDays:           30,
+		HistoryMaxRows:        50000,
+		HistoryImageDays:      7,
+		HistoryImageMB:        512,
 	}
 }
 
@@ -229,6 +243,18 @@ func (c *Config) Normalize() {
 	}
 	if c.MCPPort < 1024 || c.MCPPort > 65535 {
 		c.MCPPort = def.MCPPort
+	}
+	if c.HistoryDays < 0 || c.HistoryDays > 90 {
+		c.HistoryDays = def.HistoryDays
+	}
+	if c.HistoryMaxRows < 1000 || c.HistoryMaxRows > 500000 {
+		c.HistoryMaxRows = def.HistoryMaxRows
+	}
+	if c.HistoryImageDays < 1 || c.HistoryImageDays > 30 {
+		c.HistoryImageDays = def.HistoryImageDays
+	}
+	if c.HistoryImageMB < 128 || c.HistoryImageMB > 5120 {
+		c.HistoryImageMB = def.HistoryImageMB
 	}
 }
 

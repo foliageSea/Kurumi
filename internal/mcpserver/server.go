@@ -18,10 +18,14 @@ import (
 
 // Server exposes Kurumi child-session controls as a local Streamable HTTP MCP server.
 type Server struct {
-	desktopMu   sync.Mutex
-	hiddenFocus focusSnapshot // protected by desktopMu
-	version     string
-	backend     Backend
+	history      []Operation          // protected by mu, ordered by call start
+	pending      map[uint64]Operation // active calls can outlive the rolling history
+	observer     func(Operation)
+	sessionEpoch uint64
+	desktopMu    sync.Mutex
+	hiddenFocus  focusSnapshot // protected by desktopMu
+	version      string
+	backend      Backend
 
 	mu         sync.RWMutex
 	httpSrv    *http.Server
@@ -356,6 +360,8 @@ func (s *Server) dispatchRPC(ctx context.Context, req rpcRequest, w http.Respons
 		s.totalCalls++
 		s.lastTool = p.Name
 		s.lastCallAt = time.Now()
+		id := s.totalCalls
+		s.beginOperation(id, p)
 		s.mu.Unlock()
 		s.notifyActivity()
 
@@ -365,6 +371,7 @@ func (s *Server) dispatchRPC(ctx context.Context, req rpcRequest, w http.Respons
 		cancel()
 
 		s.mu.Lock()
+		s.finishOperation(id, res)
 		if s.activeTool == p.Name {
 			s.activeTool = ""
 		}

@@ -45,6 +45,7 @@ func (a *App) viewSettingsWindow(c *ui.Context) {
 				a.viewSettingsNavItem(c, t, p, settingsTabKeepAlive, iconShield, "后台保活")
 				a.viewSettingsNavItem(c, t, p, settingsTabHotkeys, iconKeyboard, "快捷键与托盘")
 				a.viewSettingsNavItem(c, t, p, settingsTabMCP, iconBot, "AI MCP")
+				a.viewSettingsNavItem(c, t, p, settingsTabHistory, iconFolder, "操作记录")
 				a.viewSettingsNavItem(c, t, p, settingsTabAppearance, iconPalette, "外观与数据")
 				a.viewSettingsNavItem(c, t, p, settingsTabAbout, iconInfo, "关于")
 			})
@@ -62,6 +63,8 @@ func (a *App) viewSettingsWindow(c *ui.Context) {
 					a.viewSettingsHotkeys(c, t, p)
 				case settingsTabMCP:
 					a.viewSettingsMCP(c, t, p)
+				case settingsTabHistory:
+					a.viewSettingsHistory(c, t, p)
 				case settingsTabAppearance:
 					a.viewSettingsAppearance(c, t, p)
 				case settingsTabAbout:

@@ -133,6 +133,8 @@ func (a *App) view(c *ui.Context) {
 				a.viewDashboard(c, t, p)
 			case pageProcesses:
 				a.viewProcesses(c, t, p)
+			case pageActivity:
+				a.viewActivity(c, t, p)
 			case pageLogs:
 				a.viewLogs(c, t, p)
 			default:
@@ -162,6 +164,7 @@ func (a *App) viewMainTitleBar(c *ui.Context, t *ui.Theme, p palette) {
 		ui.Row(c).Padding(3).Radius(10).Background(p.pillBg).Border(1, p.border).Gap(2).AlignItems(ui.Center).Children(func() {
 			a.viewNavTab(c, t, p, pageDashboard, iconMonitor, "控制台", 0)
 			a.viewNavTab(c, t, p, pageProcesses, iconCPU, "进程", len(a.procs))
+			a.viewNavTab(c, t, p, pageActivity, iconBot, "操作记录", 0)
 			a.viewNavTab(c, t, p, pageLogs, iconTerminal, "日志", len(a.logs))
 		})
 
@@ -247,6 +250,11 @@ func (a *App) viewNavTab(c *ui.Context, t *ui.Theme, p palette, id string, ic *u
 		}
 	}).Clicked() {
 		a.page = id
+		if id != pageActivity {
+			a.timeline.next = time.Time{}
+			a.timeline.bitmap = nil
+			a.timeline.frameID = 0
+		}
 		if id == pageProcesses {
 			a.refreshProcessesAsync()
 		}

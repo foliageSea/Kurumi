@@ -21,6 +21,7 @@ import (
 	"kurumi/internal/agentctrl"
 	"kurumi/internal/childsession"
 	"kurumi/internal/config"
+	"kurumi/internal/history"
 	"kurumi/internal/inputbridge"
 	"kurumi/internal/mcpserver"
 	"kurumi/internal/rdphost"
@@ -29,6 +30,7 @@ import (
 const (
 	pageDashboard = "dashboard"
 	pageProcesses = "processes"
+	pageActivity  = "activity"
 	pageLogs      = "logs"
 
 	settingsTabSession    = "session"
@@ -84,16 +86,21 @@ type pendingToast struct {
 // App owns all UI state and coordinates the Windows child session, RDP host, tray, and hotkeys.
 // All fields read/written by view() are mutated on the MyGo main thread.
 type App struct {
-	win              *mygo.Window
-	settingsWin      *mygo.Window
-	settingsClosedAt time.Time
-	stageWin         *mygo.Window
-	stageClosing     bool
-	tray             *mygo.Tray
-	host             *rdphost.Host
-	inputBridge      *inputbridge.Server
-	ctrlBridge       *agentctrl.Server
-	mcpSrv           *mcpserver.Server
+	win                           *mygo.Window
+	settingsWin                   *mygo.Window
+	settingsClosedAt              time.Time
+	stageWin                      *mygo.Window
+	stageClosing                  bool
+	tray                          *mygo.Tray
+	host                          *rdphost.Host
+	inputBridge                   *inputbridge.Server
+	ctrlBridge                    *agentctrl.Server
+	mcpSrv                        *mcpserver.Server
+	history                       *history.Store
+	historyDir, historyErr        string
+	historyStats                  history.Stats
+	historyRevision, statsRequest uint64
+	appliedHistory                history.Options
 
 	cfg         config.Config
 	configPath  string
@@ -146,6 +153,7 @@ type App struct {
 	logs           []logEntry
 	logLevelFilter string
 	logScroll      ui.ScrollState
+	timeline       timelineState
 
 	// Pending toast notifications queued from callbacks to render on next frame.
 	pendingToasts []pendingToast
@@ -184,6 +192,9 @@ func Run() error {
 	a.host = rdphost.New(rdphost.Callbacks{
 		OnStateChange: func(snap rdphost.Snapshot) {
 			a.onMain(func() {
+				if (a.hostSnap.State == rdphost.StateConnected) != (snap.State == rdphost.StateConnected) {
+					a.mcpSrv.NewDesktopEpoch()
+				}
 				a.hostSnap = snap
 				if snap.State == rdphost.StateStopped || snap.State == rdphost.StateError {
 					if a.stageWin != nil && !a.stageClosing {
@@ -242,6 +253,7 @@ func Run() error {
 		mygo.App.SetVersion(defaultAppVersion)
 	}
 	a.mcpSrv = mcpserver.New(appVersion(), &appMCPBackend{app: a})
+	a.initHistory()
 	applyThemePreference(cfg.Theme)
 
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
@@ -271,6 +283,7 @@ func Run() error {
 		if a.mcpSrv != nil {
 			_ = a.mcpSrv.Stop()
 		}
+		a.closeHistory()
 		if a.ctrlBridge != nil {
 			a.ctrlBridge.Close()
 		}
@@ -328,6 +341,9 @@ func (a *App) onReady() {
 	})
 
 	a.addLog("INFO", "Kurumi 已启动（纯 Go + MyGo Native UI）")
+	if a.historyErr != "" {
+		a.addLog("WARN", "操作记录已降级为仅内存："+a.historyErr)
+	}
 	a.setupTray()
 	a.applyPowerPolicy()
 	a.applyGlobalHotkeys()
@@ -521,6 +537,7 @@ func (a *App) queueToast(title, desc, kind string) {
 
 func (a *App) saveConfig() {
 	a.cfg.Normalize()
+	a.applyHistoryOptions()
 	if err := config.Save(a.cfg); err != nil {
 		a.addLog("ERROR", fmt.Sprintf("保存配置失败: %v", err))
 		a.queueToast("保存配置失败", err.Error(), "error")
