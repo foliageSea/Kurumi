@@ -33,6 +33,7 @@ var (
 
 type palette struct {
 	accentInk ui.Color // Text on tinted backgrounds, not on solid primary buttons.
+	info      ui.Color // Semantic info color, distinct from crimson brand accent.
 	gold      ui.Color
 	canvas    ui.Color
 	chrome    ui.Color
@@ -49,6 +50,7 @@ func makePalette(t *ui.Theme) palette {
 		return palette{
 			canvas:    brandMidnight,
 			accentInk: ui.Hex("#FF879B"),
+			info:      ui.Hex("#60A5FA"),
 			gold:      brandGold,
 			chrome:    ui.Hex("#19161B"),
 			card:      ui.Hex("#201C22"),
@@ -62,6 +64,7 @@ func makePalette(t *ui.Theme) palette {
 	return palette{
 		canvas:    ui.Hex("#F7F4F3"),
 		accentInk: ui.Hex("#A00F2F"),
+		info:      ui.Hex("#2563EB"),
 		gold:      ui.Hex("#805719"),
 		chrome:    ui.Hex("#FFFFFF"),
 		card:      ui.Hex("#FFFFFF"),
