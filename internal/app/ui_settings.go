@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"kurumi/internal/childsession"
 	"kurumi/internal/config"
 	"kurumi/internal/inputbridge"
 	"kurumi/internal/mcpserver"
@@ -144,7 +145,29 @@ func (a *App) viewSettingsSession(c *ui.Context, t *ui.Theme, p palette) {
 		a.settingsSwitchRow(c, "s-start-hide", "启动后直接后台隐身", &a.cfg.StartHidden)
 		a.settingsSwitchRow(c, "s-auto-reg", "自动维护防冻结注册表", &a.cfg.AutoFixRegistry)
 	})
+	a.viewRDPFrameLimit(c, t, p)
 	a.viewLeanStartup(c, t, p)
+}
+
+func (a *App) viewRDPFrameLimit(c *ui.Context, t *ui.Theme, p palette) {
+	card(c, p, func() {
+		limit := a.env.RDPFrameLimit
+		enabled := limit == childsession.RDPFrame60FPS
+		unavailable := a.env.RDPFrameLimitErr != "" || limit == childsession.RDPFrameCustom
+		ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+			ui.Text(c, "RDP 帧率上限设为 60 FPS").FontSize(13).Grow(1)
+			if ui.Switch(c.Key("s-rdp-60fps"), &enabled).Label("RDP 帧率上限设为 60 FPS").Disabled(a.rdpFrameBusy || unavailable).Changed() {
+				a.setRDPFrameLimit(enabled)
+			}
+		})
+		if a.rdpFrameBusy {
+			ui.Text(c, "正在更改 Windows RDP 帧率设置…").FontSize(12).TextColor(t.TextMuted)
+		} else if a.env.RDPFrameLimitErr != "" {
+			ui.Text(c, a.env.RDPFrameLimitErr).FontSize(12).TextColor(t.Danger)
+		} else if limit == childsession.RDPFrameCustom {
+			ui.Text(c, "检测到系统已有自定义帧率设置，Kurumi 不会覆盖它。").FontSize(12).TextColor(t.TextMuted)
+		}
+	})
 }
 
 func (a *App) viewSettingsMouse(c *ui.Context, t *ui.Theme, p palette) {

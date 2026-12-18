@@ -121,7 +121,6 @@ func (a *App) viewLeanStartup(c *ui.Context, t *ui.Theme, p palette) {
 				a.invalidate()
 			}
 		})
-		ui.Text(c, "仅在新建子会话时暂停勾选的自启项，稍后恢复；同一用户下的其他会话也会短暂受影响。").FontSize(12).TextColor(t.TextMuted)
 		if !a.cfg.LeanStartup {
 			return
 		}

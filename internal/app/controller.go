@@ -117,6 +117,7 @@ type App struct {
 	env           childsession.EnvReport
 	hostSnap      rdphost.Snapshot
 	busyOp        bool
+	rdpFrameBusy  bool
 	logoffSID     uint32
 	logoffStarted time.Time
 	sessionEpoch  uint64 // invalidate in-flight environment and process snapshots on stop
@@ -631,6 +632,44 @@ func (a *App) fixRegistryNow() {
 	a.addLog("INFO", "已设置 RemoteDesktop_SuppressWhenMinimized = 2")
 	a.queueToast("防最小化冻结已生效", "子会话最小化或隐藏后将继续渲染画面", "")
 	a.refreshEnvAsync()
+}
+
+func (a *App) setRDPFrameLimit(enable bool) {
+	if a.rdpFrameBusy {
+		return
+	}
+	a.rdpFrameBusy = true
+	a.invalidate()
+	mode, want := "default", childsession.RDPFrameDefault
+	if enable {
+		mode, want = "60", childsession.RDPFrame60FPS
+	}
+	go func() {
+		err := childsession.ApplyRDPFrameLimit(mode)
+		limit, readErr := childsession.ReadRDPFrameLimit()
+		if err == nil {
+			err = readErr
+			if err == nil && limit != want {
+				err = errors.New("Windows RDP 帧率设置与预期不符")
+			}
+		}
+		a.onMain(func() {
+			a.rdpFrameBusy = false
+			a.env.RDPFrameLimit = limit
+			a.env.RDPFrameLimitErr = ""
+			if readErr != nil {
+				a.env.RDPFrameLimitErr = readErr.Error()
+			}
+			if err != nil {
+				a.addLog("WARN", fmt.Sprintf("更改 RDP 帧率上限失败: %v", err))
+				a.queueToast("未能更改 RDP 帧率上限", err.Error(), "error")
+			} else {
+				a.addLog("INFO", fmt.Sprintf("已写入 Windows RDP 帧率设置 (%s)，重启电脑后生效", mode))
+				a.queueToast("RDP 帧率设置已保存", "请保存工作并重启电脑后验证", "")
+			}
+			a.invalidate()
+		})
+	}()
 }
 
 func (a *App) enableChildSessionsNow() {

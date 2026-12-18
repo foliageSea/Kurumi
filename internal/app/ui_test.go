@@ -168,6 +168,9 @@ func TestSettingsSubWindowAllTabs(t *testing.T) {
 	if !tt.HasText("偏好设置") || !tt.HasText("虚拟桌面分辨率") {
 		t.Fatalf("settings session tab missing expected content; texts=%v", tt.Texts())
 	}
+	if !tt.HasText("RDP 帧率上限设为 60 FPS") {
+		t.Fatalf("session tab missing the RDP frame limit setting; texts=%v", tt.Texts())
+	}
 
 	if err := tt.Click("游戏鼠标"); err != nil {
 		t.Fatalf("click mouse tab failed: %v", err)

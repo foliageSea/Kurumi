@@ -31,6 +31,8 @@ type EnvReport struct {
 	ChildSessionCheckErr   string
 	SuppressMinimizedOK    bool
 	SuppressMinimizedValue uint32
+	RDPFrameLimit          RDPFrameLimit
+	RDPFrameLimitErr       string
 	MstscaxPresent         bool
 	AtlPresent             bool
 	CurrentSessionID       uint32
@@ -90,6 +92,12 @@ func CheckEnvironment() EnvReport {
 	} else if v, ok := readSuppressValue(registry.LOCAL_MACHINE); ok {
 		rep.SuppressMinimizedValue = v
 		rep.SuppressMinimizedOK = (v == suppressModeKeepRendering)
+	}
+
+	if limit, err := ReadRDPFrameLimit(); err != nil {
+		rep.RDPFrameLimitErr = err.Error()
+	} else {
+		rep.RDPFrameLimit = limit
 	}
 
 	// Check required system DLLs.
@@ -201,6 +209,15 @@ const (
 // and the "--enable-child-session" flag to enable child sessions and registry keep-alive,
 // then waits for completion and verifies the result.
 func ElevateEnableChildSessions() error {
+	if err := runElevatedHelper("--enable-child-session"); err != nil {
+		return fmt.Errorf("提权启用子会话失败: %w", err)
+	}
+	// The elevated token may belong to another admin account.
+	_ = EnsureSuppressWhenMinimized()
+	return nil
+}
+
+func runElevatedHelper(arg string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("无法获取程序路径: %w", err)
@@ -213,7 +230,7 @@ func ElevateEnableChildSessions() error {
 	if err != nil {
 		return err
 	}
-	params, err := windows.UTF16PtrFromString("--enable-child-session")
+	params, err := windows.UTF16PtrFromString(arg)
 	if err != nil {
 		return err
 	}
@@ -234,16 +251,23 @@ func ElevateEnableChildSessions() error {
 		}
 		return fmt.Errorf("请求管理员提权失败: %w", lastErr)
 	}
-	if sei.hProcess != 0 {
-		defer windows.CloseHandle(sei.hProcess)
-		_, _ = windows.WaitForSingleObject(sei.hProcess, 15_000)
-		var exitCode uint32
-		if err := windows.GetExitCodeProcess(sei.hProcess, &exitCode); err == nil && exitCode != 0 {
-			return fmt.Errorf("提权启用子会话失败（退出码 %d），请确认当前系统为 Windows 专业版/企业版", exitCode)
-		}
+	if sei.hProcess == 0 {
+		return errors.New("无法获取管理员辅助进程句柄")
 	}
-
-	// Ensure current user HKCU key is also set in case the elevated token belonged to another admin account.
-	_ = EnsureSuppressWhenMinimized()
+	defer windows.CloseHandle(sei.hProcess)
+	status, err := windows.WaitForSingleObject(sei.hProcess, 15_000)
+	if err != nil {
+		return fmt.Errorf("等待管理员辅助进程失败: %w", err)
+	}
+	if status != windows.WAIT_OBJECT_0 {
+		return fmt.Errorf("未能确认管理员辅助进程已完成（等待状态 %d）", status)
+	}
+	var exitCode uint32
+	if err := windows.GetExitCodeProcess(sei.hProcess, &exitCode); err != nil {
+		return fmt.Errorf("读取管理员辅助进程退出码失败: %w", err)
+	}
+	if exitCode != 0 {
+		return fmt.Errorf("管理员辅助进程失败（退出码 %d）", exitCode)
+	}
 	return nil
 }
